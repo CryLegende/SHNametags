@@ -1,6 +1,7 @@
 package org.Cry_Legende.sHNametags.tag;
 
 import com.github.retrooper.packetevents.protocol.entity.data.EntityData;
+import com.github.retrooper.packetevents.protocol.entity.data.EntityDataType;
 import com.github.retrooper.packetevents.protocol.entity.data.EntityDataTypes;
 import com.github.retrooper.packetevents.protocol.entity.pose.EntityPose;
 import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes;
@@ -13,7 +14,7 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerDe
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityMetadata;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSetPassengers;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnEntity;
-import net.kyori.adventure.text.Component;
+import org.Cry_Legende.sHNametags.text.Wire;
 
 import java.util.List;
 import java.util.Optional;
@@ -50,14 +51,15 @@ final class Packets {
                 0f, 0f, 0f, 0, Optional.of(new Vector3d(0, 0, 0)));
     }
 
-    static WrapperPlayServerDestroyEntities destroy(int id) {
-        return new WrapperPlayServerDestroyEntities(id);
+    static WrapperPlayServerDestroyEntities destroy(int... ids) {
+        return new WrapperPlayServerDestroyEntities(ids);
     }
 
-    static WrapperPlayServerSetPassengers passengers(int vehicle, int[] base, int display) {
-        int[] all = new int[base.length + 1];
+    /** Passagers du porteur : ceux des autres d'abord, nos affichages à la fin. */
+    static WrapperPlayServerSetPassengers passengers(int vehicle, int[] base, int[] displays) {
+        int[] all = new int[base.length + displays.length];
         System.arraycopy(base, 0, all, 0, base.length);
-        all[base.length] = display;
+        System.arraycopy(displays, 0, all, base.length, displays.length);
         return new WrapperPlayServerSetPassengers(vehicle, all);
     }
 
@@ -86,8 +88,26 @@ final class Packets {
         return new EntityData<>(VIEW_RANGE, EntityDataTypes.FLOAT, r);
     }
 
-    static EntityData<Component> text(Component c) {
-        return new EntityData<>(TEXT, EntityDataTypes.ADV_COMPONENT, c);
+    /**
+     * Texte déjà écrit en NBT réseau ({@link Wire.Text#nbt()}) : même numéro de type que le texte de PacketEvents, les
+     * octets copiés tels quels pour chaque joueur. Null si cette version de PacketEvents ne permet pas de le construire
+     * (le texte repasse alors par PacketEvents, comme avant).
+     */
+    private static final EntityDataType<byte[]> RAW_TEXT = rawText();
+
+    private static EntityDataType<byte[]> rawText() {
+        try {
+            return new EntityDataType<>(EntityDataTypes.ADV_COMPONENT.getRegistryData(), w -> null, PacketWrapper::writeBytes);
+        } catch (RuntimeException | LinkageError e) {
+            return null;
+        }
+    }
+
+    static EntityData<?> text(Wire.Text t) {
+        if (t.nbt() != null && RAW_TEXT != null) {
+            return new EntityData<>(TEXT, RAW_TEXT, t.nbt());
+        }
+        return new EntityData<>(TEXT, EntityDataTypes.ADV_COMPONENT, t.component());
     }
 
     static EntityData<Integer> lineWidth(int w) {
@@ -106,26 +126,40 @@ final class Packets {
         return new EntityData<>(STYLE, EntityDataTypes.BYTE, (byte) ((shadow ? SHADOW_FLAG : 0) | (seeThrough ? SEE_THROUGH_FLAG : 0)));
     }
 
-    /** Envoie dans l'ordre ; {@code bundle} : le client les traite dans la même image. */
+    /** Envoie dans l'ordre et vide le tampon ; {@code bundle} : le client les traite dans la même image. */
     static void send(User user, boolean bundle, PacketWrapper<?>... packets) {
+        write(user, bundle, packets);
+        flush(user);
+    }
+
+    /** Écrit dans l'ordre sans vider le tampon (un seul envoi pour toute une série, voir {@link Link}). */
+    static void write(User user, boolean bundle, PacketWrapper<?>... packets) {
+        if (user == null || packets.length == 0) {
+            return;
+        }
+        try {
+            boolean b = bundle && packets.length > 1;
+            if (b) {
+                user.writePacket(new WrapperPlayServerBundle());
+            }
+            for (PacketWrapper<?> p : packets) {
+                user.writePacket(p);
+            }
+            if (b) {
+                user.writePacket(new WrapperPlayServerBundle());
+            }
+            SENT.addAndGet(packets.length);
+        } catch (RuntimeException ignored) {
+            // joueur en cours de déconnexion
+        }
+    }
+
+    static void flush(User user) {
         if (user == null) {
             return;
         }
         try {
-            if (bundle && packets.length > 1) {
-                user.writePacket(new WrapperPlayServerBundle());
-                for (PacketWrapper<?> p : packets) {
-                    user.writePacket(p);
-                }
-                user.writePacket(new WrapperPlayServerBundle());
-                user.flushPackets();
-            } else {
-                for (PacketWrapper<?> p : packets) {
-                    user.writePacket(p);
-                }
-                user.flushPackets();
-            }
-            SENT.addAndGet(packets.length);
+            user.flushPackets();
         } catch (RuntimeException ignored) {
             // joueur en cours de déconnexion
         }

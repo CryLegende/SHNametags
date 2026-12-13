@@ -24,9 +24,9 @@ import java.util.UUID;
  * Suit ce que chaque client a du porteur, d'après les paquets qui partent vers lui (fil réseau du joueur) :
  * <ul>
  *   <li>apparition du porteur : le pseudo est envoyé et monté juste derrière, dans le même lot ;</li>
- *   <li>destruction du porteur : le pseudo est ajouté au même paquet (aucun affichage ne peut rester seul) ;</li>
- *   <li>liste des passagers du porteur : le pseudo y est remis à la fin (un autre plugin qui y met les siens, un
- *   joueur assis sur la tête), la liste sans lui est gardée pour nos propres envois ;</li>
+ *   <li>destruction du porteur : ses affichages sont ajoutés au même paquet (aucun ne peut rester seul) ;</li>
+ *   <li>liste des passagers du porteur : nos affichages y sont remis à la fin (un autre plugin qui y met les siens, un
+ *   joueur assis sur la tête), la liste sans eux est gardée pour nos propres envois ;</li>
  *   <li>réapparition, changement de monde, caméra, attribut de taille, touche d'accroupissement.</li>
  * </ul>
  * Priorité haute : les plugins qui complètent la liste des passagers passent avant.
@@ -115,10 +115,15 @@ public final class PacketListener extends PacketListenerAbstract {
                 continue;
             }
             tags.lost(tag, viewer);
+            int[] ours = tag.ids();
             if (extra == null) {
-                extra = new int[ids.length];
+                extra = new int[ids.length * 2];
+            } else if (n + ours.length > extra.length) {
+                extra = Arrays.copyOf(extra, extra.length * 2 + ours.length);
             }
-            extra[n++] = tag.displayId;
+            for (int d : ours) {
+                extra[n++] = d;
+            }
         }
         if (n > 0) {
             int[] all = Arrays.copyOf(ids, ids.length + n);
@@ -135,20 +140,19 @@ public final class PacketListener extends PacketListenerAbstract {
             return;
         }
         int[] list = p.getPassengers();
-        int display = tag.displayId;
-        int[] base = without(list, display);
-        boolean mounted;
+        int[] base = without(without(list, tag.displayId), tag.extraId);
+        int[] mounted;
         synchronized (tag) {
             Viewer v = tag.viewers.get(viewer);
             if (v != null) {
                 v.base = base;
             }
-            mounted = v != null && v.spawned;
+            mounted = v == null ? Viewer.NONE : tag.spawned(v);
         }
         int[] wanted = base;
-        if (mounted) {
-            wanted = Arrays.copyOf(base, base.length + 1);
-            wanted[base.length] = display;
+        if (mounted.length > 0) {
+            wanted = Arrays.copyOf(base, base.length + mounted.length);
+            System.arraycopy(mounted, 0, wanted, base.length, mounted.length);
         }
         if (!Arrays.equals(wanted, list)) {
             p.setPassengers(wanted);

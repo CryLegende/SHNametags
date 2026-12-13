@@ -2,6 +2,7 @@ package org.Cry_Legende.sHNametags;
 
 import com.github.retrooper.packetevents.PacketEvents;
 import com.destroystokyo.paper.event.player.PlayerPostRespawnEvent;
+import com.destroystokyo.paper.event.server.ServerTickEndEvent;
 import org.Cry_Legende.sHNametags.config.FichierConfig;
 import org.Cry_Legende.sHNametags.config.Settings;
 import org.Cry_Legende.sHNametags.tag.Nametag;
@@ -143,6 +144,12 @@ public final class SHNametags extends JavaPlugin implements Listener, TabExecuto
         tags.quit(event.getPlayer().getUniqueId());
     }
 
+    /** Fin du tick : les mises à jour du fil principal partent, un envoi par joueur qui regarde. */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onTickEnd(ServerTickEndEvent event) {
+        tags.tickEnd();
+    }
+
     @EventHandler(priority = EventPriority.MONITOR)
     public void onDeath(PlayerDeathEvent event) {
         Nametag t = tags.get(event.getPlayer().getUniqueId());
@@ -269,7 +276,8 @@ public final class SHNametags extends JavaPlugin implements Listener, TabExecuto
         messages.send(sender, "debug-stats", "secondes", String.format(Locale.ROOT, "%.0f", w.seconds()),
                 "passage", String.format(Locale.ROOT, "%.1f", w.refreshMicros()), "passages", String.valueOf(w.refreshes()),
                 "rayon", String.format(Locale.ROOT, "%.1f", w.rayMicros()), "rayons", String.valueOf(w.rays()),
-                "paquets", String.format(Locale.ROOT, "%.1f", w.packets() / seconds));
+                "paquets", String.format(Locale.ROOT, "%.1f", w.packets() / seconds),
+                "octets", String.format(Locale.ROOT, "%.1f", w.bytes() / seconds / 1024), "retenus", String.valueOf(w.held()));
         if (args.length < 2) {
             return;
         }
@@ -284,7 +292,8 @@ public final class SHNametags extends JavaPlugin implements Listener, TabExecuto
                 "etat", messages.text(d.hidden() ? "debug-hidden" : "debug-shown"), "accroupi", String.valueOf(d.shift()),
                 "taille", String.format(Locale.ROOT, "%.2f", d.scale()), "showown", String.valueOf(d.showOwn()),
                 "passage", String.valueOf(d.ticksSinceRefresh()), "fil", d.thread());
-        messages.send(sender, "debug-lines", "lignes", d.lines());
+        messages.send(sender, "debug-lines", "lignes", d.lines(),
+                "octets", d.extraBytes() > 0 ? d.mainBytes() + " + " + d.extraBytes() : String.valueOf(d.mainBytes()));
         List<String> names = new ArrayList<>();
         for (Nametag.Debug.Seen v : d.viewers()) {
             names.add(messages.text("debug-viewer", "joueur", v.name(),

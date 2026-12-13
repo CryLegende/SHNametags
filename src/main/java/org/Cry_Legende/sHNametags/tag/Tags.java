@@ -1,7 +1,6 @@
 package org.Cry_Legende.sHNametags.tag;
 
 import com.github.retrooper.packetevents.PacketEvents;
-import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
 import com.github.retrooper.packetevents.protocol.player.User;
 import io.github.retrooper.packetevents.util.SpigotReflectionUtil;
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
@@ -18,6 +17,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiFunction;
 
@@ -33,6 +33,12 @@ public final class Tags {
     private final Map<UUID, Nametag> byOwner = new ConcurrentHashMap<>();
     private final Map<Integer, Nametag> byEntity = new ConcurrentHashMap<>();
     private final Map<UUID, Player> players = new ConcurrentHashMap<>();
+    /** Connexion de chaque joueur en ligne : sa file d'envois et son plafond d'octets. */
+    private final Map<UUID, Link> links = new ConcurrentHashMap<>();
+    /** Joueurs qui ont des mises à jour du fil principal : envoyées à la fin du tick. */
+    private final ConcurrentLinkedQueue<Link> endOfTick = new ConcurrentLinkedQueue<>();
+    /** Joueurs qui ont des textes retenus par leur plafond : renvoyés à la fin du tick suivant. */
+    private final ConcurrentLinkedQueue<Link> retries = new ConcurrentLinkedQueue<>();
     private final Map<UUID, ScheduledTask> tasks = new ConcurrentHashMap<>();
     /** Monde du client de chaque joueur (paquets de connexion et de réapparition). */
     private final Map<UUID, String> clientWorlds = new ConcurrentHashMap<>();
@@ -91,7 +97,7 @@ public final class Tags {
             byEntity.remove(old.entityId, old);
         }
         int id = SpigotReflectionUtil.generateEntityId();
-        Nametag tag = new Nametag(this, player, id, slots.getAndIncrement(), showOwn);
+        Nametag tag = new Nametag(this, player, id, slots.getAndIncrement(), showOwn, link(player.getUniqueId(), user(player)));
         byOwner.put(tag.ownerId, tag);
         byEntity.put(tag.entityId, tag);
         schedule(tag);
@@ -103,6 +109,7 @@ public final class Tags {
     public void quit(UUID id) {
         players.remove(id);
         clientWorlds.remove(id);
+        links.remove(id);
         ScheduledTask task = tasks.remove(id);
         if (task != null) {
             task.cancel();
@@ -142,6 +149,15 @@ public final class Tags {
 
     User user(Player player) {
         return PacketEvents.getAPI().getPlayerManager().getUser(player);
+    }
+
+    /** Connexion du joueur (créée au besoin) ; la connexion de PacketEvents est prise dès qu'elle est connue. */
+    Link link(UUID id, User user) {
+        Link l = links.computeIfAbsent(id, k -> new Link(k, user, this));
+        if (l.user == null && user != null) {
+            l.user = user;
+        }
+        return l;
     }
 
     /**
@@ -186,15 +202,27 @@ public final class Tags {
 
     // ----------------------------------------------------------------------------------- planification
 
-    /** Dans le fil réseau du joueur qui voit (les envois à un client s'y suivent dans l'ordre). */
-    void inLoop(Viewer v, Runnable r) {
-        try {
-            Object channel = v.user == null ? null : v.user.getChannel();
-            if (channel != null) {
-                ChannelHelper.runInEventLoop(channel, r);
-            }
-        } catch (RuntimeException ignored) {
-            // connexion fermée
+    /** Mises à jour du fil principal pour ce joueur : envoyées à la fin du tick. */
+    void endOfTick(Link link) {
+        endOfTick.offer(link);
+    }
+
+    /** Textes retenus par le plafond de ce joueur : nouvel essai à la fin du tick suivant. */
+    void retryLater(Link link) {
+        retries.offer(link);
+    }
+
+    /** Fin du tick (fil principal) : un envoi par joueur qui a des mises à jour, puis les textes retenus. */
+    public void tickEnd() {
+        Link l;
+        while ((l = endOfTick.poll()) != null) {
+            l.listed.set(false);
+            l.schedule();
+        }
+        int n = retries.size();
+        for (int i = 0; i < n && (l = retries.poll()) != null; i++) {
+            l.retryListed.set(false);
+            l.retry();
         }
     }
 
@@ -214,7 +242,7 @@ public final class Tags {
         if (vp == null || viewerId.equals(tag.ownerId)) {
             return;
         }
-        Viewer v = new Viewer(viewerId, user, vp, false);
+        Viewer v = new Viewer(viewerId, link(viewerId, user), vp, false, tag);
         if (compiled.settings().lodEnabled) {
             v.far = tag.distance(v) > compiled.settings().lodDistance;
         }
@@ -249,7 +277,8 @@ public final class Tags {
     /** Réapparition du porteur chez lui-même : son propre pseudo est renvoyé et remonté sur lui. */
     void selfRespawned(Nametag tag) {
         synchronized (tag) {
-            tag.selfView.spawned = false;
+            tag.selfView.main.reset();
+            tag.selfView.extra.reset();
             tag.selfView.base = Viewer.NONE;
         }
         tag.sync(tag.selfView);
@@ -298,7 +327,7 @@ public final class Tags {
                 continue;
             }
             boolean obscured = false;
-            if (!skip && v.spawned) {
+            if (!skip && v.main.spawned) {
                 Player vp = v.player;
                 if (vp.getWorld() == w) {
                     Location ve = vp.getEyeLocation();
@@ -349,7 +378,7 @@ public final class Tags {
             if (!tag.viewers.containsKey(p.getUniqueId()) && players.containsKey(p.getUniqueId())) {
                 User u = user(p);
                 if (u != null) {
-                    Viewer v = new Viewer(p.getUniqueId(), u, p, false);
+                    Viewer v = new Viewer(p.getUniqueId(), link(p.getUniqueId(), u), p, false, tag);
                     synchronized (tag) {
                         tag.viewers.putIfAbsent(p.getUniqueId(), v);
                     }
@@ -363,8 +392,18 @@ public final class Tags {
                 synchronized (tag) {
                     gone = tag.viewers.remove(v.id);
                 }
-                if (gone != null && gone.spawned) {
-                    inLoop(gone, () -> Packets.send(gone.user, false, Packets.destroy(tag.displayId)));
+                if (gone != null) {
+                    gone.link.run(() -> {
+                        int[] ids;
+                        synchronized (tag) {
+                            ids = tag.spawned(gone);
+                            gone.main.reset();
+                            gone.extra.reset();
+                        }
+                        if (ids.length > 0) {
+                            Packets.send(gone.link.user, false, Packets.destroy(ids));
+                        }
+                    });
                 }
             }
         }
@@ -391,10 +430,13 @@ public final class Tags {
         private final java.util.concurrent.atomic.LongAdder wallNanos = new java.util.concurrent.atomic.LongAdder();
         private final java.util.concurrent.atomic.LongAdder rays = new java.util.concurrent.atomic.LongAdder();
         private final java.util.concurrent.atomic.LongAdder packets = new java.util.concurrent.atomic.LongAdder();
+        private final java.util.concurrent.atomic.LongAdder bytes = new java.util.concurrent.atomic.LongAdder();
+        private final java.util.concurrent.atomic.LongAdder held = new java.util.concurrent.atomic.LongAdder();
         private volatile long since = System.nanoTime();
 
         /** Valeurs depuis la dernière lecture, remises à zéro. */
-        public record Window(double seconds, long refreshes, double refreshMicros, long rays, double rayMicros, long packets) {
+        public record Window(double seconds, long refreshes, double refreshMicros, long rays, double rayMicros, long packets,
+                             long bytes, long held) {
         }
 
         void refresh(long nanos) {
@@ -415,6 +457,14 @@ public final class Tags {
             packets.add(n);
         }
 
+        void bytes(int n) {
+            bytes.add(n);
+        }
+
+        void held() {
+            held.increment();
+        }
+
         public synchronized Window take() {
             long now = System.nanoTime();
             long n = refreshes.sumThenReset();
@@ -422,7 +472,8 @@ public final class Tags {
             long r = rays.sumThenReset();
             long wn = wallNanos.sumThenReset();
             long p = packets.sumThenReset();
-            Window w = new Window((now - since) / 1e9, n, n == 0 ? 0 : ns / 1000.0 / n, r, r == 0 ? 0 : wn / 1000.0 / r, p);
+            Window w = new Window((now - since) / 1e9, n, n == 0 ? 0 : ns / 1000.0 / n, r, r == 0 ? 0 : wn / 1000.0 / r, p,
+                    bytes.sumThenReset(), held.sumThenReset());
             since = now;
             return w;
         }

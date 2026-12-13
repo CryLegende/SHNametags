@@ -1,12 +1,16 @@
 package org.Cry_Legende.sHNametags.tag;
 
-import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
 import com.github.retrooper.packetevents.protocol.entity.data.EntityData;
+import com.github.retrooper.packetevents.protocol.player.User;
+import com.github.retrooper.packetevents.wrapper.PacketWrapper;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSetPassengers;
+import io.github.retrooper.packetevents.util.SpigotReflectionUtil;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.JoinConfiguration;
 import org.Cry_Legende.sHNametags.config.Settings;
 import org.Cry_Legende.sHNametags.text.Format;
 import org.Cry_Legende.sHNametags.text.Line;
+import org.Cry_Legende.sHNametags.text.Wire;
+import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.World;
@@ -18,6 +22,7 @@ import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.BoundingBox;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -26,21 +31,64 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Pseudo d'un joueur (le porteur) : un affichage de texte envoyé à chaque client qui a le porteur, monté sur lui.
+ * Pseudo d'un joueur (le porteur) : un affichage de texte envoyé à chaque client qui a le porteur, monté sur lui, et un
+ * second quand des lignes bougent à côté de lignes fixes assez lourdes (voir {@link Layout}).
  * <ul>
  *   <li>Le passage du porteur ({@link #tick}) tourne sur son propre fil (planificateur de l'entité) : placeholders,
  *   groupe, état (invisible, taille, posture). Rien n'est calculé pour un pseudo que personne ne voit.</li>
- *   <li>Ce qu'un client reçoit est décidé et écrit dans son fil réseau ({@link #sync}) à partir de l'état du moment,
- *   sous le verrou du pseudo : un ordre d'arrivée différent entre fils ne peut ni oublier ni ressusciter un affichage.</li>
- *   <li>Un seul identifiant d'entité par porteur, gardé jusqu'à sa déconnexion : un nouvel envoi remplace toujours
+ *   <li>Ce qu'un client reçoit est décidé sous le verrou du pseudo, à partir de l'état du moment, puis écrit dans son
+ *   fil réseau ({@link #syncNow}) : un ordre d'arrivée différent entre fils ne peut ni oublier ni ressusciter un
+ *   affichage.</li>
+ *   <li>Deux identifiants d'entité par porteur, gardés jusqu'à sa déconnexion : un nouvel envoi remplace toujours
  *   l'ancien chez le client.</li>
  * </ul>
  */
 public final class Nametag {
 
-    private static final JoinConfiguration NEWLINES = JoinConfiguration.newlines();
+    /** Hauteur d'une ligne d'un affichage de texte, en blocs, à la taille 1 (10 pixels de 1/40 de bloc). */
+    static final float LINE = 0.25f;
+    /** Une ligne qui a changé deux fois dans cette fenêtre (ticks) bouge : elle va dans le second affichage. */
+    static final long MOTION_WINDOW = 100;
 
     private record Cached(String value, long expires) {
+    }
+
+    /** Ligne affichée : la ligne de la config (repère stable) et son texte du moment. */
+    private record Built(Line line, Component text) {
+    }
+
+    /**
+     * Ce que montrent les affichages : texte de l'affichage principal et du second (null : un seul affichage), et pour
+     * chacun le nombre de lignes sous sa ligne la plus basse (décalage vers le haut). Les lignes de l'autre affichage
+     * restent vides : chaque ligne garde exactement la place qu'elle aurait dans un affichage unique.
+     */
+    record Layout(Wire.Text main, int mainShift, Wire.Text extra, int extraShift) {
+        static final Layout EMPTY = new Layout(Wire.Text.EMPTY, 0, null, 0);
+    }
+
+    /** Clé de cache : les mêmes composants, dans le même ordre (comparés par identité). */
+    private record Rows(Component[] rows) {
+        @Override
+        public boolean equals(Object o) {
+            if (!(o instanceof Rows r) || r.rows.length != rows.length) {
+                return false;
+            }
+            for (int i = 0; i < rows.length; i++) {
+                if (r.rows[i] != rows[i]) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        @Override
+        public int hashCode() {
+            int h = 1;
+            for (Component c : rows) {
+                h = 31 * h + System.identityHashCode(c);
+            }
+            return h;
+        }
     }
 
     final Tags tags;
@@ -49,6 +97,10 @@ public final class Nametag {
     final Player player;
     final int displayId;
     final UUID displayUuid = UUID.randomUUID();
+    final int extraId;
+    final UUID extraUuid = UUID.randomUUID();
+    /** Le second affichage a déjà existé : sa destruction est ajoutée à celle du porteur. */
+    volatile boolean extraEver;
     /** Décalage du passage des murs (étale les porteurs sur l'intervalle). */
     final int slot;
     final Map<UUID, Viewer> viewers = new ConcurrentHashMap<>();
@@ -61,6 +113,8 @@ public final class Nametag {
     volatile String lastThread = "";
     /** Tick où le porteur a été vu visible pour la première fois après avoir été caché (-1 : pas en cours). */
     private long visibleSince = -1;
+    /** Tick où le passage a vu une autre taille que celle envoyée (-1 : la même). */
+    private long scaleSince = -1;
 
     // État du porteur (écrit par son passage, ses évènements ou son fil réseau)
     volatile boolean hidden = true;
@@ -80,9 +134,9 @@ public final class Nametag {
     /** Prochain passage avec les textes : avancé à 0 pour un passage complet tout de suite. */
     volatile long nextText;
 
-    // Textes envoyés (null : identique à animated)
-    volatile Component animated = Component.empty();
-    volatile Component still;
+    // Textes envoyés (still null : identique à layout)
+    volatile Layout layout = Layout.EMPTY;
+    volatile Layout still;
     volatile String group = "";
 
     // Fil du porteur seulement
@@ -92,8 +146,17 @@ public final class Nametag {
     /** Lignes à {phase} : un composant par texte déjà vu (le dégradé repasse par les mêmes 21 phases). */
     private final Map<Line, Map<String, Component>> phases = new IdentityHashMap<>();
     private final Map<Component, Boolean> blank = new IdentityHashMap<>();
-    private List<Component> lastAnimatedLines = List.of();
-    private List<Component> lastStillLines = List.of();
+    /** Lignes qui bougent : dernier composant vu, tick du dernier changement et du précédent. */
+    private final Map<Line, Component> motionSeen = new IdentityHashMap<>();
+    private final Map<Line, long[]> motion = new IdentityHashMap<>();
+    /** Textes déjà mis en forme pour le fil (les 21 phases d'un dégradé reviennent sans cesse). */
+    private final Map<Rows, Wire.Text> wire = new HashMap<>();
+    private final Location here = new Location(null, 0, 0, 0);
+    private final Location there = new Location(null, 0, 0, 0);
+    private List<Built> lastNear = List.of();
+    private List<Built> lastFar = List.of();
+    private long lastMoving;
+    private boolean split;
     private Compiled.Group chosen;
     private int chosenRender;
     /** Augmente à chaque valeur de placeholder qui change : une ligne mise en forme à la même version est à jour. */
@@ -101,16 +164,17 @@ public final class Nametag {
     private final Map<Line, Long> lineVersion = new IdentityHashMap<>();
     private long groupChecked = Long.MIN_VALUE / 2;
 
-    Nametag(Tags tags, Player player, int displayId, int slot, boolean showOwn) {
+    Nametag(Tags tags, Player player, int displayId, int slot, boolean showOwn, Link selfLink) {
         this.tags = tags;
         this.player = player;
         this.ownerId = player.getUniqueId();
         this.ownerName = player.getName();
         this.displayId = displayId;
+        this.extraId = SpigotReflectionUtil.generateEntityId();
         this.slot = slot;
         this.showOwn = showOwn;
         this.entityId = player.getEntityId();
-        this.selfView = new Viewer(ownerId, tags.user(player), player, true);
+        this.selfView = new Viewer(ownerId, selfLink, player, true, this);
         Location l = player.getLocation();
         this.x = l.getX();
         this.y = l.getY();
@@ -132,7 +196,7 @@ public final class Nametag {
         lastThread = Thread.currentThread().getName();
         Compiled compiled = tags.compiled();
         Settings s = compiled.settings();
-        Location l = player.getLocation();
+        Location l = player.getLocation(here);
         x = l.getX();
         y = l.getY();
         z = l.getZ();
@@ -171,8 +235,19 @@ public final class Nametag {
             shift = serverShift;
             stateChanged = true;
         }
+        // La taille arrive d'habitude par le paquet d'attributs du porteur (fil réseau, au même moment que chez ceux qui
+        // le voient) ; le passage ne la prend lui-même que si ce paquet n'est pas venu au bout de quelques ticks
+        boolean scaleDue = false;
+        if (Math.abs(nowScale - scale) > 1e-4f) {
+            if (scaleSince < 0) {
+                scaleSince = now;
+            }
+            scaleDue = !s.followScale || now - scaleSince >= 4;
+        } else {
+            scaleSince = -1;
+        }
         boolean appears = false;
-        if (nowHidden != hidden || Math.abs(nowScale - scale) > 1e-4f) {
+        if (nowHidden != hidden || scaleDue) {
             appears = hidden && !nowHidden;
             synchronized (this) {
                 hidden = nowHidden;
@@ -205,7 +280,7 @@ public final class Nametag {
             if (v.self) {
                 continue;
             }
-            double d = distance(v);
+            double d = distance(v, there);
             nearest = Math.min(nearest, d);
             boolean far = s.lodEnabled && (v.far ? d > s.lodDistance - s.lodHysteresis : d > s.lodDistance);
             if (far != v.far) {
@@ -217,57 +292,195 @@ public final class Nametag {
         }
         nextText = now + interval(s, nearest);
 
+        boolean chosenChanged = false;
         if (now - groupChecked >= s.placeholderTtl || chosen == null || chosenRender != compiled.render()) {
+            Compiled.Group before = chosen;
             chosen = pickGroup(compiled);
+            chosenChanged = chosen != before || chosenRender != compiled.render();
             chosenRender = compiled.render();
             groupChecked = now;
         }
         Compiled.Group g = chosen;
-        Component newAnimated = animated;
-        Component newStill = still;
+        Layout newLayout = layout;
+        Layout newStill = still;
         if (g == null) {
-            newAnimated = Component.empty();
+            newLayout = Layout.EMPTY;
             newStill = null;
+            lastNear = List.of();
+            lastFar = List.of();
         } else {
-            if (anyNear) {
-                List<Component> lines = build(g, s, now, false);
-                if (!same(lines, lastAnimatedLines)) {
-                    lastAnimatedLines = lines;
-                    newAnimated = Component.join(NEWLINES, lines);
+            boolean nearChanged = false;
+            if (anyNear || lastNear.isEmpty()) {
+                List<Built> lines = build(g, s, now, false);
+                watch(lines, now);
+                if (!sameLines(lines, lastNear)) {
+                    lastNear = lines;
+                    nearChanged = true;
                 }
+            }
+            long moving = moving(lastNear, now);
+            boolean wasSplit = split;
+            // Le partage ne se revoit que si les lignes ou celles qui bougent ont changé (rien à refaire à chaque image)
+            if (nearChanged || moving != lastMoving || chosenChanged) {
+                split = decideSplit(s, moving);
+            }
+            boolean partitionChanged = moving != lastMoving || split != wasSplit;
+            lastMoving = moving;
+            if (nearChanged || partitionChanged || newLayout == Layout.EMPTY) {
+                newLayout = layout(lastNear, moving);
             }
             if (!g.animated()) {
                 newStill = null;
+                lastFar = List.of();
             } else if (anyFar) {
-                List<Component> lines = build(g, s, now, true);
-                if (!same(lines, lastStillLines) || still == null) {
-                    lastStillLines = lines;
-                    newStill = Component.join(NEWLINES, lines);
+                List<Built> lines = build(g, s, now, true);
+                if (!sameLines(lines, lastFar) || partitionChanged || still == null) {
+                    lastFar = lines;
+                    newStill = layout(lines, moving);
                 }
             }
         }
         group = g == null ? "" : g.name();
-        if (newAnimated != animated || newStill != still || lodChanged || stateChanged) {
+        if (newLayout != layout || newStill != still || lodChanged || stateChanged) {
             synchronized (this) {
-                animated = newAnimated;
+                layout = newLayout;
                 still = newStill;
+                if (newLayout.extra() != null || (newStill != null && newStill.extra() != null)) {
+                    extraEver = true;
+                }
             }
             syncAll();
         }
         tags.stats.refresh(System.nanoTime() - start);
     }
 
-    /** Mêmes composants, dans le même ordre : une ligne inchangée garde son composant (aucun envoi). */
-    private static boolean same(List<Component> a, List<Component> b) {
+    /** Mêmes lignes et mêmes composants, dans le même ordre : une ligne inchangée garde son composant (aucun envoi). */
+    private static boolean sameLines(List<Built> a, List<Built> b) {
         if (a.size() != b.size()) {
             return false;
         }
         for (int i = 0; i < a.size(); i++) {
-            if (a.get(i) != b.get(i)) {
+            if (a.get(i).text() != b.get(i).text() || a.get(i).line() != b.get(i).line()) {
                 return false;
             }
         }
         return true;
+    }
+
+    /** Note les changements de chaque ligne (version proche). */
+    private void watch(List<Built> lines, long now) {
+        for (Built b : lines) {
+            Component before = motionSeen.put(b.line(), b.text());
+            if (before != b.text()) {
+                long[] m = motion.computeIfAbsent(b.line(), k -> new long[]{Long.MIN_VALUE / 2, Long.MIN_VALUE / 2});
+                if (before != null) {
+                    m[1] = m[0];
+                    m[0] = now;
+                }
+            }
+        }
+    }
+
+    /** Lignes qui bougent (bit par position) : {phase}, ou deux changements dans la fenêtre. */
+    private long moving(List<Built> lines, long now) {
+        long bits = 0;
+        for (int i = 0; i < lines.size() && i < 64; i++) {
+            Line line = lines.get(i).line();
+            long[] m = motion.get(line);
+            if (line.hasPhase() || (m != null && now - m[1] <= MOTION_WINDOW)) {
+                bits |= 1L << i;
+            }
+        }
+        return bits;
+    }
+
+    /**
+     * Second affichage ou non : seulement s'il y a des lignes fixes à côté de lignes qui bougent, et que les lignes
+     * fixes pèsent assez lourd ({@code network.split-min-bytes}) pour valoir un affichage de plus (ses mises à jour
+     * d'état comptent double). Il reste en place tant qu'elles pèsent au moins la moitié du seuil.
+     */
+    private boolean decideSplit(Settings s, long moving) {
+        int n = Math.min(64, lastNear.size());
+        long all = n == 64 ? -1L : (1L << n) - 1;
+        if (s.splitMinBytes <= 0 || s.background != 0 || moving == 0 || (moving & all) == all) {
+            return false;
+        }
+        Wire.Text fixed = text(rows(lastNear, ~moving));
+        return fixed.bytes() >= (split ? s.splitMinBytes / 2 : s.splitMinBytes);
+    }
+
+    /** Textes des affichages pour ces lignes, selon le partage du moment. */
+    private Layout layout(List<Built> lines, long moving) {
+        if (!split) {
+            List<Component> all = new ArrayList<>(lines.size());
+            for (Built b : lines) {
+                all.add(b.text());
+            }
+            return new Layout(text(all), 0, null, 0);
+        }
+        // Partage par ligne de la config : la version immobile peut avoir moins de lignes
+        Map<Line, Boolean> moves = new IdentityHashMap<>();
+        for (int i = 0; i < lastNear.size() && i < 64; i++) {
+            moves.put(lastNear.get(i).line(), (moving & (1L << i)) != 0);
+        }
+        long bits = 0;
+        for (int i = 0; i < lines.size() && i < 64; i++) {
+            if (Boolean.TRUE.equals(moves.get(lines.get(i).line()))) {
+                bits |= 1L << i;
+            }
+        }
+        int n = lines.size();
+        long all = n >= 64 ? -1L : (1L << n) - 1;
+        if (bits == 0 || (bits & all) == all) {
+            return new Layout(text(rows(lines, all)), 0, null, 0);
+        }
+        return new Layout(text(rows(lines, ~bits)), below(~bits, n), text(rows(lines, bits)), below(bits, n));
+    }
+
+    /** Lignes choisies (bits), de la plus haute à la plus basse choisie, les autres laissées vides entre elles. */
+    private static List<Component> rows(List<Built> lines, long bits) {
+        int first = -1;
+        int last = -1;
+        for (int i = 0; i < lines.size() && i < 64; i++) {
+            if ((bits & (1L << i)) != 0) {
+                if (first < 0) {
+                    first = i;
+                }
+                last = i;
+            }
+        }
+        if (first < 0) {
+            return List.of();
+        }
+        List<Component> out = new ArrayList<>(last - first + 1);
+        for (int i = first; i <= last; i++) {
+            out.add((bits & (1L << i)) != 0 ? lines.get(i).text() : Component.empty());
+        }
+        return out;
+    }
+
+    /** Nombre de lignes sous la plus basse des lignes choisies. */
+    private static int below(long bits, int n) {
+        for (int i = Math.min(n, 64) - 1; i >= 0; i--) {
+            if ((bits & (1L << i)) != 0) {
+                return n - 1 - i;
+            }
+        }
+        return 0;
+    }
+
+    /** Texte pour le fil, mis en cache (les phases d'un dégradé et les mêmes lignes reviennent). */
+    private Wire.Text text(List<Component> rows) {
+        Rows key = new Rows(rows.toArray(new Component[0]));
+        Wire.Text t = wire.get(key);
+        if (t == null) {
+            if (wire.size() >= 128) {
+                wire.clear();
+            }
+            t = Wire.join(rows);
+            wire.put(key, t);
+        }
+        return t;
     }
 
     private Compiled.Group pickGroup(Compiled compiled) {
@@ -281,8 +494,8 @@ public final class Nametag {
     }
 
     /** Lignes à afficher, de haut en bas : blocs du dernier au premier, lignes de chaque bloc dans l'ordre. */
-    private List<Component> build(Compiled.Group g, Settings s, long now, boolean stillVersion) {
-        List<Component> out = new ArrayList<>();
+    private List<Built> build(Compiled.Group g, Settings s, long now, boolean stillVersion) {
+        List<Built> out = new ArrayList<>();
         List<Compiled.Block> blocks = g.blocks();
         for (int b = blocks.size() - 1; b >= 0; b--) {
             Compiled.Block block = blocks.get(b);
@@ -301,7 +514,7 @@ public final class Nametag {
                 if (s.removeEmptyLines && blank.computeIfAbsent(c, x -> Format.plain(x).isBlank())) {
                     continue;
                 }
-                out.add(c);
+                out.add(new Built(line, c));
             }
         }
         return out;
@@ -379,8 +592,13 @@ public final class Nametag {
             phases.clear();
             lineVersion.clear();
             blank.clear();
-            lastAnimatedLines = List.of();
-            lastStillLines = List.of();
+            motionSeen.clear();
+            motion.clear();
+            wire.clear();
+            lastNear = List.of();
+            lastFar = List.of();
+            lastMoving = 0;
+            split = false;
             chosen = null;
         });
     }
@@ -396,8 +614,13 @@ public final class Nametag {
         return s.interval + (int) Math.round((s.maxInterval - s.interval) * f);
     }
 
+    /** Distance au joueur qui regarde (depuis un autre fil que celui du porteur). */
     double distance(Viewer v) {
-        Location l = v.player.getLocation();
+        return distance(v, new Location(null, 0, 0, 0));
+    }
+
+    private double distance(Viewer v, Location into) {
+        Location l = v.player.getLocation(into);
         if (l.getWorld() != world) {
             return Double.MAX_VALUE;
         }
@@ -478,7 +701,7 @@ public final class Nametag {
     private void sendPose(boolean crouching) {
         for (Viewer v : viewers.values()) {
             if (!v.self) {
-                tags.inLoop(v, () -> Packets.send(v.user, false, Packets.pose(entityId, crouching)));
+                v.link.run(() -> Packets.send(v.link.user, false, Packets.pose(entityId, crouching)));
             }
         }
     }
@@ -531,66 +754,150 @@ public final class Nametag {
 
     /** Remet à jour tous les clients (chacun dans son fil réseau). */
     void syncAll() {
+        boolean now = !Bukkit.isPrimaryThread();
         for (Viewer v : viewers.values()) {
-            sync(v);
-        }
-    }
-
-    /** Demande une mise à jour de ce client ; une seule attend à la fois. */
-    void sync(Viewer v) {
-        if (v.pending.compareAndSet(false, true)) {
-            tags.inLoop(v, () -> {
-                v.pending.set(false);
-                syncNow(v, false);
-            });
+            v.link.request(v, now);
         }
     }
 
     /**
-     * Met le client à jour d'après l'état du moment (fil réseau du joueur). {@code inBundle} : appelé juste après
-     * l'apparition du porteur, dans le lot du serveur (pas de délimiteurs en plus).
+     * Demande une mise à jour de ce client ; une seule attend à la fois. Depuis le fil principal, elle part à la fin du
+     * tick avec toutes celles du même joueur ; d'ailleurs (touche, paquets), tout de suite.
      */
-    void syncNow(Viewer v, boolean inBundle) {
+    void sync(Viewer v) {
+        v.link.request(v, !Bukkit.isPrimaryThread());
+    }
+
+    /**
+     * Met le client à jour d'après l'état du moment (fil réseau du joueur). {@code inBundle} : appelé juste après
+     * l'apparition du porteur, dans le lot du serveur (pas de délimiteurs en plus, envoi immédiat) ; sinon les paquets
+     * sont seulement écrits, l'envoi est fait par la file du joueur. Rend vrai si quelque chose a été écrit.
+     */
+    boolean syncNow(Viewer v, boolean inBundle) {
+        PacketWrapper<?>[] packets;
+        boolean bundle;
         synchronized (this) {
             if (viewers.get(v.id) != v) {
-                return;
+                return false;
             }
+            Link link = v.link;
             boolean want = !removed && !hidden && (!v.self || (showOwn && cameraSelf));
             if (!want) {
-                if (v.spawned) {
-                    v.spawned = false;
-                    v.text = null;
-                    Packets.send(v.user, false, Packets.destroy(displayId));
-                    tags.stats.packet();
+                int[] ids = spawned(v);
+                if (ids.length == 0) {
+                    return false;
                 }
-                return;
-            }
-            Compiled compiled = tags.compiled();
-            Settings s = compiled.settings();
-            Component text = v.far && still != null ? still : animated;
-            byte opacity;
-            boolean seeThrough;
-            if (shift) {
-                opacity = s.sneakOpacity;
-                seeThrough = false;
-            } else if (s.walls == Settings.Walls.VISIBLE) {
-                opacity = -1;
-                seeThrough = true;
-            } else if (v.obscured && !v.self && !wallsHide && s.walls == Settings.Walls.DIMMED) {
-                opacity = s.wallOpacity;
-                seeThrough = true;
+                v.main.reset();
+                v.extra.reset();
+                packets = new PacketWrapper<?>[]{Packets.destroy(ids)};
+                bundle = false;
             } else {
-                opacity = -1;
-                seeThrough = false;
+                packets = changes(v, link);
+                if (packets == null) {
+                    return false;
+                }
+                bundle = packets.length > 1 && packets[packets.length - 1] instanceof WrapperPlayServerSetPassengers;
             }
-            float sc = scale;
-            float ty = s.height * sc;
-            List<EntityData<?>> data = new ArrayList<>(9);
-            boolean full = !v.spawned || v.render != compiled.render();
-            if (full || Math.abs(ty - v.translation) > 1e-5f) {
-                data.add(Packets.translation(ty));
+        }
+        // Écrit hors du verrou : les envois à ce client ne partent que de son fil réseau, dans l'ordre des décisions
+        // (un retrait décidé ailleurs, au départ du porteur, passe derrière dans ce même fil)
+        User user = v.link.user;
+        if (inBundle) {
+            Packets.send(user, false, packets);
+        } else {
+            Packets.write(user, bundle, packets);
+        }
+        tags.stats.packets(packets.length);
+        return true;
+    }
+
+    /** Ce que ce client doit recevoir pour être à jour (sous le verrou) ; null si rien. */
+    private PacketWrapper<?>[] changes(Viewer v, Link link) {
+        Compiled compiled = tags.compiled();
+        Settings s = compiled.settings();
+        Layout l = v.far && still != null ? still : layout;
+        byte opacity;
+        boolean seeThrough;
+        if (shift) {
+            opacity = s.sneakOpacity;
+            seeThrough = false;
+        } else if (s.walls == Settings.Walls.VISIBLE) {
+            opacity = -1;
+            seeThrough = true;
+        } else if (v.obscured && !v.self && !wallsHide && s.walls == Settings.Walls.DIMMED) {
+            opacity = s.wallOpacity;
+            seeThrough = true;
+        } else {
+            opacity = -1;
+            seeThrough = false;
+        }
+        float sc = scale;
+        float ty = s.height * sc;
+        int render = compiled.render();
+        boolean mainBefore = v.main.spawned;
+        boolean extraBefore = v.extra.spawned;
+        // Les textes des deux affichages partent ensemble ou attendent ensemble : une ligne qui change d'affichage ne
+        // se voit jamais deux fois ni nulle part. Une apparition ou un changement d'affichages part toujours.
+        boolean structure = !mainBefore || (l.extra() != null) != extraBefore;
+        int changed = changedBytes(v.main, l.main(), render) + (l.extra() == null ? 0 : changedBytes(v.extra, l.extra(), render));
+        boolean hold = false;
+        if (changed > 0) {
+            if (structure) {
+                link.spend(changed);
+            } else if (!link.allow(changed, s.maxBytesPerSecond)) {
+                hold = true;
+                link.hold(v);
+                tags.stats.held();
             }
-            if (full || Math.abs(sc - v.scale) > 1e-5f) {
+            if (!hold) {
+                tags.stats.bytes(changed);
+            }
+        }
+        List<PacketWrapper<?>> out = new ArrayList<>(5);
+        display(v.main, displayId, displayUuid, l.main(), ty + l.mainShift() * LINE * sc, opacity, seeThrough, sc, s,
+                render, hold, out);
+        if (l.extra() != null) {
+            display(v.extra, extraId, extraUuid, l.extra(), ty + l.extraShift() * LINE * sc, opacity, seeThrough, sc,
+                    s, render, hold, out);
+        } else if (v.extra.spawned) {
+            v.extra.reset();
+            out.add(Packets.destroy(extraId));
+        }
+        boolean moved = v.main.spawned != mainBefore || v.extra.spawned != extraBefore;
+        if (moved) {
+            out.add(Packets.passengers(entityId, v.base, spawned(v)));
+        }
+        return out.isEmpty() ? null : out.toArray(new PacketWrapper<?>[0]);
+    }
+
+    /** Octets du texte à envoyer à cet affichage (0 : déjà là chez le client). */
+    private static int changedBytes(Viewer.Sent d, Wire.Text text, int render) {
+        if (!d.spawned || d.render != render || d.text == null) {
+            return text.bytes();
+        }
+        if (text == d.text) {
+            return 0;
+        }
+        if (text.component().equals(d.text.component())) {
+            d.text = text;
+            return 0;
+        }
+        return text.bytes();
+    }
+
+    /**
+     * Un affichage chez ce client : apparition complète, ou seulement les entrées qui ont changé. {@code hold} : le texte,
+     * la hauteur et la taille attendent le créneau suivant (plafond d'octets), l'opacité part quand même.
+     */
+    private void display(Viewer.Sent d, int id, UUID uuid, Wire.Text text, float translation, byte opacity,
+                         boolean seeThrough, float sc, Settings s, int render, boolean hold, List<PacketWrapper<?>> out) {
+        boolean full = !d.spawned || d.render != render;
+        List<EntityData<?>> data = new ArrayList<>(9);
+        if (full || !hold) {
+            if (full || Math.abs(translation - d.translation) > 1e-5f) {
+                data.add(Packets.translation(translation));
+            }
+            if (full || Math.abs(sc - d.scale) > 1e-5f) {
                 data.add(Packets.scale(sc));
             }
             if (full) {
@@ -599,43 +906,57 @@ public final class Nametag {
                 data.add(Packets.lineWidth(s.lineWidth));
                 data.add(Packets.background(s.background));
             }
-            if (full || text != v.text) {
+            if (full || text != d.text) {
                 data.add(Packets.text(text));
             }
-            if (full || opacity != v.opacity) {
-                data.add(Packets.opacity(opacity));
-            }
-            if (full || seeThrough != v.seeThrough) {
-                data.add(Packets.style(s.shadow, seeThrough));
-            }
-            v.text = text;
-            v.opacity = opacity;
-            v.seeThrough = seeThrough;
-            v.scale = sc;
-            v.translation = ty;
-            v.render = compiled.render();
-            if (!v.spawned) {
-                v.spawned = true;
-                Packets.send(v.user, !inBundle,
-                        Packets.spawn(displayId, displayUuid, x, y + 1.8 * sc + ty, z),
-                        Packets.metadata(displayId, data),
-                        Packets.passengers(entityId, v.base, displayId));
-                tags.stats.packets(3);
-            } else if (!data.isEmpty()) {
-                Packets.send(v.user, false, Packets.metadata(displayId, data));
-                tags.stats.packet();
-            }
+            d.text = text;
+            d.scale = sc;
+            d.translation = translation;
+            d.render = render;
+        }
+        if (full || opacity != d.opacity) {
+            data.add(Packets.opacity(opacity));
+        }
+        if (full || seeThrough != d.seeThrough) {
+            data.add(Packets.style(s.shadow, seeThrough));
+        }
+        d.opacity = opacity;
+        d.seeThrough = seeThrough;
+        if (!d.spawned) {
+            d.spawned = true;
+            out.add(Packets.spawn(id, uuid, x, y + 1.8 * sc + translation, z));
+            out.add(Packets.metadata(id, data));
+        } else if (!data.isEmpty()) {
+            out.add(Packets.metadata(id, data));
         }
     }
 
-    /** Retire l'affichage chez tout le monde (départ du porteur, arrêt du plugin). */
+    /** Nos affichages présents chez ce client (sous le verrou). */
+    int[] spawned(Viewer v) {
+        if (v.main.spawned && v.extra.spawned) {
+            return new int[]{displayId, extraId};
+        }
+        if (v.main.spawned) {
+            return new int[]{displayId};
+        }
+        return v.extra.spawned ? new int[]{extraId} : Viewer.NONE;
+    }
+
+    /** Nos identifiants à détruire avec le porteur (le second s'il a déjà existé). */
+    int[] ids() {
+        return extraEver ? new int[]{displayId, extraId} : new int[]{displayId};
+    }
+
+    /** Retire les affichages chez tout le monde (départ du porteur, arrêt du plugin). */
     void removeAll() {
         synchronized (this) {
             removed = true;
             for (Viewer v : viewers.values()) {
-                if (v.spawned) {
-                    v.spawned = false;
-                    Packets.send(v.user, false, Packets.destroy(displayId));
+                int[] ids = spawned(v);
+                v.main.reset();
+                v.extra.reset();
+                if (ids.length > 0) {
+                    Packets.send(v.link.user, false, Packets.destroy(ids));
                 }
             }
             viewers.clear();
@@ -644,7 +965,7 @@ public final class Nametag {
 
     /** État pour /shnametags debug. */
     public record Debug(String group, boolean hidden, boolean shift, float scale, boolean showOwn, String lines,
-                        List<Seen> viewers, long ticksSinceRefresh, String thread) {
+                        List<Seen> viewers, long ticksSinceRefresh, String thread, int mainBytes, int extraBytes) {
         public record Seen(String name, boolean far, boolean obscured) {
         }
     }
@@ -656,7 +977,17 @@ public final class Nametag {
                 seen.add(new Debug.Seen(v.player.getName(), v.far, v.obscured));
             }
         }
-        return new Debug(group, hidden, shift, scale, showOwn, Format.plain(animated).replace("\n", " | "), seen,
-                tags.now() - lastTick, lastThread);
+        Layout l = layout;
+        String lines = Format.plain(l.main().component()).replace("\n", " | ");
+        if (l.extra() != null) {
+            lines += " + " + Format.plain(l.extra().component()).replace("\n", " | ");
+        }
+        return new Debug(group, hidden, shift, scale, showOwn, lines, seen, tags.now() - lastTick, lastThread,
+                l.main().bytes(), l.extra() == null ? 0 : l.extra().bytes());
+    }
+
+    @Override
+    public String toString() {
+        return ownerName + Arrays.toString(new int[]{displayId, extraId});
     }
 }

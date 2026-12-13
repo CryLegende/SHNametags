@@ -70,6 +70,11 @@ public final class Settings {
     /** Placeholder animé (texte exact) → son équivalent immobile. */
     public Map<String, String> still = Map.of();
 
+    /** Octets de texte par seconde vers un même joueur (0 : sans plafond). */
+    public int maxBytesPerSecond = 48000;
+    /** Poids minimal des lignes fixes pour un second affichage (0 : jamais). */
+    public int splitMinBytes = 64;
+
     public static Settings load(ConfigurationSection c) {
         Settings s = new Settings();
         s.groups = groups(c.getConfigurationSection("groups"), s.warnings);
@@ -129,6 +134,9 @@ public final class Settings {
             }
         }
         s.still = Map.copyOf(still);
+
+        s.maxBytesPerSecond = Math.max(0, c.getInt("network.max-bytes-per-second", s.maxBytesPerSecond));
+        s.splitMinBytes = Math.max(0, c.getInt("network.split-min-bytes", s.splitMinBytes));
         return s;
     }
 

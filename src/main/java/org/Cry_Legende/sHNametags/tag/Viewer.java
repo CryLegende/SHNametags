@@ -1,7 +1,6 @@
 package org.Cry_Legende.sHNametags.tag;
 
-import com.github.retrooper.packetevents.protocol.player.User;
-import net.kyori.adventure.text.Component;
+import org.Cry_Legende.sHNametags.text.Wire;
 import org.bukkit.entity.Player;
 
 import java.util.UUID;
@@ -16,10 +15,11 @@ final class Viewer {
     static final int[] NONE = new int[0];
 
     final UUID id;
-    final User user;
+    final Link link;
     final Player player;
     final boolean self;
-    /** Une mise à jour attend son tour dans le fil réseau du joueur : inutile d'en demander une autre. */
+    final Nametag tag;
+    /** Une mise à jour attend son tour dans la file du joueur : inutile d'en demander une autre. */
     final AtomicBoolean pending = new AtomicBoolean();
 
     /** Vu de loin : texte immobile (choisi par le passage du porteur). */
@@ -27,21 +27,36 @@ final class Viewer {
     /** Un mur entre lui et le porteur (passage des murs, fil principal). */
     volatile boolean obscured;
 
-    // Ce que le client a reçu
-    boolean spawned;
-    Component text;
-    byte opacity;
-    boolean seeThrough;
-    float scale;
-    float translation;
-    int render = -1;
-    /** Passagers du porteur chez ce client, sans notre affichage (dernière liste vue passer). */
+    /** Affichage principal (toujours là quand le pseudo se montre) et second affichage (lignes qui bougent). */
+    final Sent main = new Sent();
+    final Sent extra = new Sent();
+    /** Passagers du porteur chez ce client, sans nos affichages (dernière liste vue passer). */
     int[] base = NONE;
+    /** Texte retenu par le plafond d'octets du joueur : repart au créneau suivant (fil réseau du joueur). */
+    boolean held;
 
-    Viewer(UUID id, User user, Player player, boolean self) {
+    Viewer(UUID id, Link link, Player player, boolean self, Nametag tag) {
         this.id = id;
-        this.user = user;
+        this.link = link;
         this.player = player;
         this.self = self;
+        this.tag = tag;
+    }
+
+    /** Ce qu'un affichage a reçu chez ce client. */
+    static final class Sent {
+        boolean spawned;
+        Wire.Text text;
+        byte opacity;
+        boolean seeThrough;
+        float scale;
+        float translation;
+        int render = -1;
+
+        void reset() {
+            spawned = false;
+            text = null;
+            render = -1;
+        }
     }
 }

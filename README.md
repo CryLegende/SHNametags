@@ -16,7 +16,7 @@
 
 Pseudo des joueurs au-dessus de leur tête, sur plusieurs lignes : texte animé, placeholders, conditions.
 
-Chaque joueur a un affichage de texte envoyé par paquets aux joueurs qui le voient (aucune entité sur le serveur), monté sur lui : il le suit, descend quand il s'accroupit et grandit avec son attribut `scale`. Le groupe du joueur (le premier dont il a la permission) donne ses lignes, rangées en blocs qui s'empilent au-dessus de la tête ; un bloc peut dépendre de la valeur d'un placeholder (un monde, un état de combat).
+Chaque joueur a un affichage de texte envoyé par paquets aux joueurs qui le voient (aucune entité sur le serveur, un second affichage quand des lignes animées côtoient des lignes fixes lourdes), monté sur lui : il le suit, descend quand il s'accroupit et grandit avec son attribut `scale`. Le groupe du joueur (le premier dont il a la permission) donne ses lignes, rangées en blocs qui s'empilent au-dessus de la tête ; un bloc peut dépendre de la valeur d'un placeholder (un monde, un état de combat).
 
 Utilisé sur : **Opale · Lobby**.
 
@@ -35,9 +35,24 @@ SHNametags n'envoie aucune équipe : le pseudo vanilla au-dessus de la tête est
 ## Performance
 
 - Le passage de chaque joueur (placeholders, groupe, état) tourne sur son propre fil, toutes les `refresh.interval` ticks, et seulement si quelqu'un voit son pseudo ; il s'espace avec la distance du joueur le plus proche (`refresh.distance`).
-- Un seul affichage par joueur, toutes lignes comprises ; un client ne reçoit que ce qui a changé pour lui. De loin, le texte animé devient immobile (`refresh.animation-lod`).
-- Chaque placeholder a sa durée de vie (`refresh.placeholders`, `placeholder-intervals`) ; une ligne inchangée n'est pas remise en forme.
+- **Texte au plus court, rendu identique.** Les 16 couleurs et les styles du jeu passent en codes `§` dans le texte même ; seule une couleur hexadécimale (un dégradé) ouvre un composant. Les morceaux de même rendu sont fusionnés et le blanc par défaut n'est pas écrit. Le texte est écrit une fois en NBT : les mêmes octets partent à chaque joueur qui le voit.
+- **Un second affichage seulement quand il paie.** Des lignes qui bougent (dégradé, titre animé, vie en combat) à côté de lignes fixes assez lourdes (`network.split-min-bytes`, un titre fixe en dégradé par exemple) : les lignes fixes passent dans un second affichage, à la même place au pixel près, et chaque image de l'animation ne renvoie plus que les lignes qui bougent.
+- Un client ne reçoit que les entrées qui ont changé pour lui, rien quand le texte est le même. De loin, le texte animé devient immobile (`refresh.animation-lod`).
+- **Un envoi par joueur et par tick.** Les mises à jour du fil principal pour un même joueur (tous pseudos confondus) partent ensemble à la fin du tick ; la touche d'accroupissement et les paquets du serveur partent tout de suite.
+- **Petites connexions** : plafond d'octets de texte par joueur et par seconde (`network.max-bytes-per-second`). Au-delà, une animation saute des images chez ce joueur seulement ; le dernier texte part toujours.
 - Les murs sont regardés sur le fil principal (jamais pendant le passage des mondes), un rayon par paire de joueurs.
+
+Mesures sur un serveur d'essai, 30 joueurs serrés dont 10 au pseudo en dégradé animé, chez un joueur qui les voit tous (compression du proxy refaite paquet par paquet comme Velocity) :
+
+| Par joueur qui regarde | UnlimitedNametags | 1.0.0 | 1.1.0 |
+|---|---|---|---|
+| Paquets par seconde | 112,1 | 102,0 | 102,6 |
+| Octets reçus par seconde | 41,3 Ko | 45,3 Ko | **15,1 Ko** |
+| Après la compression du proxy | 20,5 Ko | 22,2 Ko | **9,9 Ko** |
+| Processeur du serveur d'essai (110 ms/s sans pseudos) | 827 ms/s | 630 ms/s | **227 ms/s** |
+| Temps d'un passage de joueur (fil principal) | — | 11,0 µs | 9,5 µs |
+
+Avec en plus un titre fixe en dégradé au-dessus de chaque pseudo : 64,3 Ko/s (26,7 compressés) en 1.0.0, 15,1 Ko/s (9,9) en 1.1.0. Les images d'animation restent les mêmes (10 par seconde et par pseudo animé) ; un pseudo à deux affichages qui s'accroupit met à jour ses deux affichages. Rendu vérifié au pixel près sur un vrai client contre la 1.0.0 (face, accroupi, derrière un mur, taille 2, dégradé). À 200 joueurs, les passages coûtent environ 1 ms par tick au fil principal.
 
 ## Dépendances
 
@@ -50,7 +65,7 @@ SHNametags n'envoie aucune équipe : le pseudo vanilla au-dessus de la tête est
 |---|---|---|---|
 | `/shnametags reload` | — | Relit `config.yml` et `messages.yml`. Un fichier illisible ne change rien : le message donne le fichier et l'erreur. | `shnametags.admin.reload` |
 | `/shnametags showown <joueur> <true\|false>` | — | Le joueur voit son propre pseudo ou non (choix gardé sur lui). Depuis la console, rien n'est répondu (menus). | `shnametags.admin.showown` |
-| `/shnametags debug [joueur]` | — | Coût du plugin depuis la lecture précédente ; avec un joueur : groupe, état, lignes et joueurs qui voient son pseudo. | `shnametags.admin.debug` |
+| `/shnametags debug [joueur]` | — | Coût du plugin depuis la lecture précédente (µs par passage, paquets et octets de texte par seconde, textes retenus par le plafond) ; avec un joueur : groupe, état, lignes et leur poids en octets, joueurs qui voient son pseudo. | `shnametags.admin.debug` |
 
 `/shnametags` marche aussi depuis la console. Sans argument, il rappelle les sous-commandes que l'on a le droit d'utiliser.
 
@@ -81,7 +96,7 @@ plugins/SHNametags/
 └── <a href="src/main/resources/messages.yml">messages.yml</a>   messages du plugin
 </pre>
 
-Les lignes mélangent codes `&` et balises MiniMessage ; `{phase}` fait tourner un dégradé (`<gradient:red:gold:{phase}>`). Les nouvelles options d'une version arrivent seules dans le fichier du serveur. `refresh.interval` relance le passage de chaque joueur au rechargement ; tout le reste s'applique tout de suite.
+Les lignes mélangent codes `&` et balises MiniMessage ; `{phase}` fait tourner un dégradé (`<gradient:red:gold:{phase}>`). La section `network` règle le plafond d'octets par joueur et le second affichage. Les nouvelles options d'une version arrivent seules dans le fichier du serveur. `refresh.interval` relance le passage de chaque joueur au rechargement ; tout le reste s'applique tout de suite.
 
 ## Compilation
 

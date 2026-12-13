@@ -122,3 +122,13 @@ refresh:
     distance: 16.0
     hysteresis: 2.0
     still-placeholders: {}
+
+network:
+  # Plafond d'octets de texte envoyés chaque seconde à un même joueur, tous pseudos confondus (petites connexions).
+  # Au-delà, une mise à jour de texte attend le créneau suivant et c'est le texte du moment qui part : chez ce joueur
+  # seulement, une animation saute des images, rien n'est perdu. 0 : pas de plafond.
+  max-bytes-per-second: 48000
+  # Lignes qui bougent (dégradé, titre animé, vie en combat) à côté de lignes fixes : quand les lignes fixes pèsent au
+  # moins ce nombre d'octets, elles passent dans un second affichage, à la même place, et chaque image de l'animation ne
+  # renvoie plus que les lignes qui bougent. 0 : toujours un seul affichage. Jamais avec un fond (render.background).
+  split-min-bytes: 64
