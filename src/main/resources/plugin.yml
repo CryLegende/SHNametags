@@ -1,0 +1,33 @@
+name: SHNametags
+version: '${project.version}'
+main: org.Cry_Legende.sHNametags.SHNametags
+api-version: '1.21'
+author: Cry_Legende
+description: "Pseudo des joueurs au-dessus de leur tête, sur plusieurs lignes : texte animé, placeholders, conditions."
+# packetevents envoie les affichages ; PlaceholderAPI est facultatif (placeholders des lignes, %shnametags_showown%)
+depend: [packetevents]
+softdepend: [PlaceholderAPI]
+
+commands:
+  shnametags:
+    description: Administration de SHNametags (reload, showown, debug).
+    usage: /shnametags <reload|showown|debug>
+    permission: shnametags.admin.reload;shnametags.admin.showown;shnametags.admin.debug
+
+permissions:
+  shnametags.admin:
+    description: Toute l'administration de SHNametags.
+    default: op
+    children:
+      shnametags.admin.reload: true
+      shnametags.admin.showown: true
+      shnametags.admin.debug: true
+  shnametags.admin.reload:
+    description: Relire config.yml et messages.yml (/shnametags reload).
+    default: op
+  shnametags.admin.showown:
+    description: Choisir si un joueur voit son propre pseudo (/shnametags showown <joueur> <true|false>).
+    default: op
+  shnametags.admin.debug:
+    description: État du pseudo d'un joueur et joueurs qui le voient (/shnametags debug <joueur>).
+    default: op

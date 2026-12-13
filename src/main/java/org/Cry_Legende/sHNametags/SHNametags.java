@@ -1,0 +1,322 @@
+package org.Cry_Legende.sHNametags;
+
+import com.github.retrooper.packetevents.PacketEvents;
+import com.destroystokyo.paper.event.player.PlayerPostRespawnEvent;
+import org.Cry_Legende.sHNametags.config.FichierConfig;
+import org.Cry_Legende.sHNametags.config.Settings;
+import org.Cry_Legende.sHNametags.tag.Nametag;
+import org.Cry_Legende.sHNametags.tag.PacketListener;
+import org.Cry_Legende.sHNametags.tag.Tags;
+import org.bukkit.Bukkit;
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandSender;
+import org.bukkit.command.PluginCommand;
+import org.bukkit.command.TabExecutor;
+import org.bukkit.configuration.InvalidConfigurationException;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.entity.EntityPotionEffectEvent;
+import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
+import org.bukkit.event.player.PlayerGameModeChangeEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.permissions.Permission;
+import org.bukkit.plugin.PluginManager;
+import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.scheduler.BukkitTask;
+
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.function.BiFunction;
+
+/**
+ * Pseudo des joueurs au-dessus de leur tête. Les affichages n'existent que chez les clients (paquets) ; le détail
+ * de qui fait quoi et sur quel fil est dans {@link Nametag} et {@link Tags}.
+ */
+public final class SHNametags extends JavaPlugin implements Listener, TabExecutor {
+
+    private static final String[] CONTENTS = {"groups", "replacements", "refresh.placeholder-intervals",
+            "refresh.animation-lod.still-placeholders"};
+    private static final List<String> SUBCOMMANDS = List.of("reload", "showown", "debug");
+
+    private volatile Messages messages;
+    private Tags tags;
+    private Preferences preferences;
+    private PacketListener packets;
+    private Papi.Expansion expansion;
+    private BukkitTask mainTask;
+
+    @Override
+    public void onEnable() {
+        // Chargement à chaud : les permissions du plugin.yml ne sont pas enregistrées d'elles-mêmes
+        PluginManager pm = getServer().getPluginManager();
+        for (Permission p : getPluginMeta().getPermissions()) {
+            if (pm.getPermission(p.getName()) == null) {
+                pm.addPermission(p);
+            }
+        }
+        Settings settings;
+        try {
+            settings = Settings.load(FichierConfig.charger(this, "config.yml", CONTENTS));
+        } catch (IOException | InvalidConfigurationException e) {
+            getLogger().severe("config.yml illisible, valeurs du jar utilisées jusqu'à /shnametags reload : " + e.getMessage());
+            settings = Settings.load(jarYaml("config.yml"));
+        }
+        settings.warnings.forEach(w -> getLogger().warning("config.yml : " + w));
+        try {
+            messages = new Messages(FichierConfig.charger(this, "messages.yml"));
+        } catch (IOException | InvalidConfigurationException e) {
+            getLogger().severe("messages.yml illisible, textes du jar utilisés : " + e.getMessage());
+            messages = new Messages(jarYaml("messages.yml"));
+        }
+
+        boolean papi = pm.isPluginEnabled("PlaceholderAPI");
+        BiFunction<Player, String, String> resolver = papi ? Papi::apply : (p, t) -> t.replace("%player_name%", p.getName());
+        tags = new Tags(this, settings, resolver);
+        preferences = new Preferences(this);
+        packets = new PacketListener(tags);
+        PacketEvents.getAPI().getEventManager().registerListener(packets);
+        pm.registerEvents(this, this);
+        PluginCommand command = getCommand("shnametags");
+        if (command != null) {
+            command.setExecutor(this);
+            command.setTabCompleter(this);
+        }
+        if (papi) {
+            expansion = new Papi.Expansion(getPluginMeta().getVersion(), p -> {
+                Nametag t = tags.get(p.getUniqueId());
+                return t == null ? tags.settings().showOwnDefault : t.showOwn();
+            });
+            expansion.register();
+        }
+        mainTask = getServer().getScheduler().runTaskTimer(this, tags::mainTick, 1L, 1L);
+        for (Player p : getServer().getOnlinePlayers()) {
+            tags.join(p, preferences.showOwn(p, settings.showOwnDefault));
+        }
+        getLogger().info(settings.groups.size() + " groupe(s), " + getServer().getOnlinePlayers().size() + " joueur(s) en ligne");
+    }
+
+    @Override
+    public void onDisable() {
+        if (packets != null) {
+            PacketEvents.getAPI().getEventManager().unregisterListener(packets);
+        }
+        if (mainTask != null) {
+            mainTask.cancel();
+        }
+        if (tags != null) {
+            tags.shutdown();
+        }
+        if (expansion != null) {
+            expansion.unregister();
+        }
+    }
+
+    private YamlConfiguration jarYaml(String name) {
+        YamlConfiguration y = new YamlConfiguration();
+        try (InputStreamReader r = new InputStreamReader(getResource(name), StandardCharsets.UTF_8)) {
+            y.load(r);
+        } catch (IOException | InvalidConfigurationException | NullPointerException e) {
+            getLogger().severe(name + " du jar illisible : " + e.getMessage());
+        }
+        return y;
+    }
+
+    // ------------------------------------------------------------------------------------------ évènements
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onJoin(PlayerJoinEvent event) {
+        Player p = event.getPlayer();
+        tags.join(p, preferences.showOwn(p, tags.settings().showOwnDefault));
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onQuit(PlayerQuitEvent event) {
+        tags.quit(event.getPlayer().getUniqueId());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onDeath(PlayerDeathEvent event) {
+        Nametag t = tags.get(event.getPlayer().getUniqueId());
+        if (t != null) {
+            t.hiddenNow(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onRespawn(PlayerPostRespawnEvent event) {
+        Nametag t = tags.get(event.getPlayer().getUniqueId());
+        if (t != null) {
+            tags.respawned(t);
+            t.recheckSoon();
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onEffect(EntityPotionEffectEvent event) {
+        if (event.getEntity() instanceof Player p) {
+            recheck(p);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onGameMode(PlayerGameModeChangeEvent event) {
+        recheck(event.getPlayer());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onWorld(PlayerChangedWorldEvent event) {
+        recheck(event.getPlayer());
+    }
+
+    /** L'état change au tick suivant (l'évènement arrive avant le changement) : un passage complet à ce moment-là. */
+    private void recheck(Player p) {
+        Nametag t = tags.get(p.getUniqueId());
+        if (t != null) {
+            t.recheckSoon();
+        }
+    }
+
+    // --------------------------------------------------------------------------------------------- commande
+
+    @Override
+    public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        String sub = args.length == 0 ? "" : args[0].toLowerCase(Locale.ROOT);
+        if (!SUBCOMMANDS.contains(sub)) {
+            List<String> allowed = allowed(sender);
+            if (allowed.isEmpty()) {
+                messages.send(sender, "no-permission");
+            } else {
+                messages.send(sender, "usage", "sous-commandes", String.join("|", allowed));
+            }
+            return true;
+        }
+        if (!sender.hasPermission("shnametags.admin." + sub)) {
+            messages.send(sender, "no-permission");
+            return true;
+        }
+        switch (sub) {
+            case "reload" -> reload(sender);
+            case "showown" -> showOwn(sender, args);
+            default -> debug(sender, args);
+        }
+        return true;
+    }
+
+    private List<String> allowed(CommandSender sender) {
+        List<String> out = new ArrayList<>();
+        for (String s : SUBCOMMANDS) {
+            if (sender.hasPermission("shnametags.admin." + s)) {
+                out.add(s);
+            }
+        }
+        return out;
+    }
+
+    private void reload(CommandSender sender) {
+        Settings settings;
+        Messages texts;
+        String file = "config.yml";
+        try {
+            settings = Settings.load(FichierConfig.charger(this, "config.yml", CONTENTS));
+            file = "messages.yml";
+            texts = new Messages(FichierConfig.charger(this, "messages.yml"));
+        } catch (IOException | InvalidConfigurationException e) {
+            messages.send(sender, "reload-failed", "fichier", file, "erreur", e.getMessage());
+            return;
+        }
+        settings.warnings.forEach(w -> getLogger().warning("config.yml : " + w));
+        messages = texts;
+        tags.apply(settings);
+        messages.send(sender, "reload-done", "groupes", String.valueOf(settings.groups.size()));
+    }
+
+    private void showOwn(CommandSender sender, String[] args) {
+        boolean console = !(sender instanceof Player);
+        if (args.length < 3 || !(args[2].equalsIgnoreCase("true") || args[2].equalsIgnoreCase("false"))) {
+            if (!console) {
+                messages.send(sender, "showown-usage");
+            }
+            return;
+        }
+        Player target = Bukkit.getPlayerExact(args[1]);
+        Nametag t = target == null ? null : tags.get(target.getUniqueId());
+        if (t == null) {
+            if (!console) {
+                messages.send(sender, "player-not-found", "joueur", args[1]);
+            }
+            return;
+        }
+        boolean value = Boolean.parseBoolean(args[2]);
+        preferences.set(target, value);
+        t.showOwn(value);
+        if (!console) {
+            messages.send(sender, "showown-done", "joueur", target.getName(), "valeur", String.valueOf(value));
+        }
+    }
+
+    private void debug(CommandSender sender, String[] args) {
+        Tags.Stats.Window w = tags.stats().take();
+        double seconds = Math.max(0.05, w.seconds());
+        messages.send(sender, "debug-stats", "secondes", String.format(Locale.ROOT, "%.0f", w.seconds()),
+                "passage", String.format(Locale.ROOT, "%.1f", w.refreshMicros()), "passages", String.valueOf(w.refreshes()),
+                "rayon", String.format(Locale.ROOT, "%.1f", w.rayMicros()), "rayons", String.valueOf(w.rays()),
+                "paquets", String.format(Locale.ROOT, "%.1f", w.packets() / seconds));
+        if (args.length < 2) {
+            return;
+        }
+        Player target = Bukkit.getPlayerExact(args[1]);
+        Nametag t = target == null ? null : tags.get(target.getUniqueId());
+        if (t == null) {
+            messages.send(sender, "player-not-found", "joueur", args[1]);
+            return;
+        }
+        Nametag.Debug d = t.debug();
+        messages.send(sender, "debug-head", "joueur", target.getName(), "groupe", d.group(),
+                "etat", messages.text(d.hidden() ? "debug-hidden" : "debug-shown"), "accroupi", String.valueOf(d.shift()),
+                "taille", String.format(Locale.ROOT, "%.2f", d.scale()), "showown", String.valueOf(d.showOwn()),
+                "passage", String.valueOf(d.ticksSinceRefresh()), "fil", d.thread());
+        messages.send(sender, "debug-lines", "lignes", d.lines());
+        List<String> names = new ArrayList<>();
+        for (Nametag.Debug.Seen v : d.viewers()) {
+            names.add(messages.text("debug-viewer", "joueur", v.name(),
+                    "details", (v.far() ? messages.text("debug-far") : "") + (v.obscured() ? messages.text("debug-obscured") : "")));
+        }
+        messages.send(sender, "debug-viewers", "nombre", String.valueOf(names.size()),
+                "joueurs", names.isEmpty() ? messages.text("debug-none") : String.join("&7, ", names));
+    }
+
+    @Override
+    public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        List<String> out = new ArrayList<>();
+        if (args.length == 1) {
+            for (String s : allowed(sender)) {
+                if (s.startsWith(args[0].toLowerCase(Locale.ROOT))) {
+                    out.add(s);
+                }
+            }
+        } else if (args.length == 2 && (args[0].equalsIgnoreCase("showown") || args[0].equalsIgnoreCase("debug"))
+                && sender.hasPermission("shnametags.admin." + args[0].toLowerCase(Locale.ROOT))) {
+            for (Player p : getServer().getOnlinePlayers()) {
+                if (p.getName().toLowerCase(Locale.ROOT).startsWith(args[1].toLowerCase(Locale.ROOT))) {
+                    out.add(p.getName());
+                }
+            }
+        } else if (args.length == 3 && args[0].equalsIgnoreCase("showown") && sender.hasPermission("shnametags.admin.showown")) {
+            for (String s : List.of("true", "false")) {
+                if (s.startsWith(args[2].toLowerCase(Locale.ROOT))) {
+                    out.add(s);
+                }
+            }
+        }
+        return out;
+    }
+}

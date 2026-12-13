@@ -1,0 +1,133 @@
+package org.Cry_Legende.sHNametags.tag;
+
+import com.github.retrooper.packetevents.protocol.entity.data.EntityData;
+import com.github.retrooper.packetevents.protocol.entity.data.EntityDataTypes;
+import com.github.retrooper.packetevents.protocol.entity.pose.EntityPose;
+import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes;
+import com.github.retrooper.packetevents.protocol.player.User;
+import com.github.retrooper.packetevents.util.Vector3d;
+import com.github.retrooper.packetevents.util.Vector3f;
+import com.github.retrooper.packetevents.wrapper.PacketWrapper;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerBundle;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerDestroyEntities;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityMetadata;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSetPassengers;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnEntity;
+import net.kyori.adventure.text.Component;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
+
+/**
+ * Paquets envoyés pour un affichage de texte (indices des données d'entité du jeu 26.3, écrits dans la version du
+ * serveur ; ViaVersion les traduit pour les autres clients).
+ */
+final class Packets {
+
+    static final int POSE = 6;
+    static final int TRANSLATION = 11;
+    static final int SCALE = 12;
+    static final int BILLBOARD = 15;
+    static final int VIEW_RANGE = 17;
+    static final int TEXT = 23;
+    static final int LINE_WIDTH = 24;
+    static final int BACKGROUND = 25;
+    static final int OPACITY = 26;
+    static final int STYLE = 27;
+    static final byte SHADOW_FLAG = 0x01;
+    static final byte SEE_THROUGH_FLAG = 0x02;
+
+    /** Paquets envoyés depuis le démarrage (mesure, /shnametags debug). */
+    static final AtomicLong SENT = new AtomicLong();
+
+    private Packets() {
+    }
+
+    static WrapperPlayServerSpawnEntity spawn(int id, UUID uuid, double x, double y, double z) {
+        return new WrapperPlayServerSpawnEntity(id, Optional.of(uuid), EntityTypes.TEXT_DISPLAY, new Vector3d(x, y, z),
+                0f, 0f, 0f, 0, Optional.of(new Vector3d(0, 0, 0)));
+    }
+
+    static WrapperPlayServerDestroyEntities destroy(int id) {
+        return new WrapperPlayServerDestroyEntities(id);
+    }
+
+    static WrapperPlayServerSetPassengers passengers(int vehicle, int[] base, int display) {
+        int[] all = new int[base.length + 1];
+        System.arraycopy(base, 0, all, 0, base.length);
+        all[base.length] = display;
+        return new WrapperPlayServerSetPassengers(vehicle, all);
+    }
+
+    static WrapperPlayServerEntityMetadata metadata(int id, List<EntityData<?>> data) {
+        return new WrapperPlayServerEntityMetadata(id, data);
+    }
+
+    static WrapperPlayServerEntityMetadata pose(int id, boolean crouching) {
+        return new WrapperPlayServerEntityMetadata(id, List.of(
+                new EntityData<>(POSE, EntityDataTypes.ENTITY_POSE, crouching ? EntityPose.CROUCHING : EntityPose.STANDING)));
+    }
+
+    static EntityData<Vector3f> translation(float y) {
+        return new EntityData<>(TRANSLATION, EntityDataTypes.VECTOR3F, new Vector3f(0f, y, 0f));
+    }
+
+    static EntityData<Vector3f> scale(float s) {
+        return new EntityData<>(SCALE, EntityDataTypes.VECTOR3F, new Vector3f(s, s, s));
+    }
+
+    static EntityData<Byte> billboard(byte b) {
+        return new EntityData<>(BILLBOARD, EntityDataTypes.BYTE, b);
+    }
+
+    static EntityData<Float> viewRange(float r) {
+        return new EntityData<>(VIEW_RANGE, EntityDataTypes.FLOAT, r);
+    }
+
+    static EntityData<Component> text(Component c) {
+        return new EntityData<>(TEXT, EntityDataTypes.ADV_COMPONENT, c);
+    }
+
+    static EntityData<Integer> lineWidth(int w) {
+        return new EntityData<>(LINE_WIDTH, EntityDataTypes.INT, w);
+    }
+
+    static EntityData<Integer> background(int argb) {
+        return new EntityData<>(BACKGROUND, EntityDataTypes.INT, argb);
+    }
+
+    static EntityData<Byte> opacity(byte o) {
+        return new EntityData<>(OPACITY, EntityDataTypes.BYTE, o);
+    }
+
+    static EntityData<Byte> style(boolean shadow, boolean seeThrough) {
+        return new EntityData<>(STYLE, EntityDataTypes.BYTE, (byte) ((shadow ? SHADOW_FLAG : 0) | (seeThrough ? SEE_THROUGH_FLAG : 0)));
+    }
+
+    /** Envoie dans l'ordre ; {@code bundle} : le client les traite dans la même image. */
+    static void send(User user, boolean bundle, PacketWrapper<?>... packets) {
+        if (user == null) {
+            return;
+        }
+        try {
+            if (bundle && packets.length > 1) {
+                user.writePacket(new WrapperPlayServerBundle());
+                for (PacketWrapper<?> p : packets) {
+                    user.writePacket(p);
+                }
+                user.writePacket(new WrapperPlayServerBundle());
+                user.flushPackets();
+            } else {
+                for (PacketWrapper<?> p : packets) {
+                    user.writePacket(p);
+                }
+                user.flushPackets();
+            }
+            SENT.addAndGet(packets.length);
+        } catch (RuntimeException ignored) {
+            // joueur en cours de déconnexion
+        }
+    }
+}

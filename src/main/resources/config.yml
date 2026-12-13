@@ -1,0 +1,124 @@
+# SHNametags : pseudo des joueurs au-dessus de leur tête, sur plusieurs lignes (texte animé, placeholders, conditions).
+#
+# Le texte est un objet d'affichage envoyé à chaque joueur qui voit le porteur : aucune entité sur le serveur. Il est
+# monté sur le joueur (il le suit, s'accroupit avec lui, grandit avec son attribut « scale »), caché quand le joueur est
+# invisible (potion, effet de région), spectateur ou mort, et à travers les murs il est atténué ou caché selon le monde.
+# Le pseudo vanilla au-dessus de la tête n'est pas touché ici : le plugin de la liste des joueurs le cache (option
+# invisible-nametags de SHTab).
+#
+# Commandes (racine /shnametags, aussi depuis la console) :
+#   /shnametags reload                          relit config.yml et messages.yml ; un fichier illisible ne change rien
+#   /shnametags showown <joueur> <true|false>   le joueur voit son propre pseudo ou non (préférence gardée sur lui) ;
+#                                               depuis la console, rien n'est répondu (menus)
+#   /shnametags debug <joueur>                  groupe, lignes, état du pseudo et joueurs qui le voient
+#
+# Permissions :
+#   shnametags.admin                            toute l'administration (op), parent des trois suivantes
+#   shnametags.admin.reload | .showown | .debug une sous-commande chacune (op)
+#   groups.<groupe>.permission                  choix du groupe : le premier groupe de la liste dont le joueur a la
+#                                               permission est le sien (vide : tout le monde). Aucun : le dernier.
+#
+# Placeholder (PlaceholderAPI) :
+#   %shnametags_showown%                        true si le joueur voit son propre pseudo, false sinon
+#
+# Écriture des lignes : codes & (&a, &l, &#RRGGBB) et balises MiniMessage (<gradient:red:gold>…</gradient>) peuvent
+# se mélanger ; placeholders de PlaceholderAPI ; {phase} donne la phase d'un dégradé qui tourne (de -1 à 1, un tour
+# par seconde) : <gradient:red:gold:{phase}>%player_name%</gradient>.
+
+# Groupes, du plus important au moins important.
+groups:
+  staff:
+    permission: shnametags.groupe.staff
+    # Blocs de lignes, empilés de bas en haut : le premier bloc est juste au-dessus de la tête, le suivant au-dessus
+    # de lui. Un bloc peut avoir une condition (if) : il n'est affiché que si elle est vraie.
+    blocks:
+    - lines:
+      - '&c&lSTAFF &r<gradient:red:gold:{phase}>%player_name%</gradient>'
+      - '&f%player_health_rounded% &4❤'
+    - lines:
+      - '&7Monde de construction'
+      # Condition : valeur d'un placeholder comparée à une valeur (equals) ou à une liste (in) ; not-equals et not-in
+      # pour l'inverse. La comparaison ignore les majuscules et les codes couleur.
+      if:
+        placeholder: '%player_world%'
+        equals: world_build
+  default:
+    permission: ''
+    blocks:
+    - lines:
+      - '&7%player_name%'
+      - '&f%player_health_rounded% &4❤'
+
+# Valeur d'un placeholder remplacée avant l'affichage : placeholder → valeur reçue → texte affiché à la place.
+# Mettez les valeurs entre guillemets ('yes', 'no', 'true') : sans guillemets YAML les lit comme oui/non.
+replacements:
+  '%player_gamemode%':
+    'CREATIVE': ' &e✎'
+    'SURVIVAL': ''
+
+render:
+  # Hauteur du bas du texte au-dessus de la tête, en blocs, pour un joueur de taille normale.
+  height: 0.32
+  # Ombre portée des lettres.
+  shadow: true
+  # Fond derrière le texte, en #AARRGGBB (#00000000 : aucun fond).
+  background: '#00000000'
+  # Orientation : VERTICAL (tourne autour de l'axe vertical, comme un pseudo), CENTER (fait toujours face), FIXED,
+  # HORIZONTAL.
+  billboard: VERTICAL
+  # Portée d'affichage envoyée au client (view_range des affichages ; 1 = distance normale d'une entité). Le serveur ne
+  # l'envoie de toute façon qu'aux joueurs qui voient le porteur.
+  view-range: 60.0
+  # Largeur d'une ligne en pixels avant retour à la ligne.
+  line-width: 1000
+  # Le texte suit l'attribut « scale » du joueur (taille et hauteur).
+  follow-scale: true
+  # Lignes vides après les placeholders retirées (un placeholder vide ne laisse pas de trou).
+  remove-empty-lines: true
+
+visibility:
+  # Le joueur voit son propre pseudo (vue à la troisième personne) tant qu'il ne l'a pas changé (showown).
+  show-own-default: true
+  sneak:
+    # Opacité du texte d'un joueur accroupi, de 4 (presque invisible) à 255 (opaque) ; un joueur accroupi n'est jamais
+    # vu à travers les murs.
+    opacity: 70
+    # La posture accroupie (et donc le pseudo qui descend) est envoyée aux autres dès la touche, sans attendre le
+    # serveur ; jamais en vol, en élytres, à la nage, sur une monture ni sous un plafond trop bas pour se relever.
+    instant-pose: true
+  walls:
+    # DIMMED : pseudo atténué à travers les murs, normal sinon (un rayon par paire de joueurs, toutes les
+    # check-interval ticks) ; HIDDEN : les blocs le cachent ; VISIBLE : toujours visible à travers.
+    mode: DIMMED
+    # Opacité du texte vu à travers un mur (même échelle que sneak.opacity).
+    opacity: 55
+    # Au-delà de cette distance (blocs), pas de rayon : les blocs cachent le pseudo.
+    max-distance: 48.0
+    check-interval: 5
+    # Mondes (noms exacts) où les blocs cachent toujours le pseudo, quel que soit le mode.
+    hidden-worlds: []
+
+refresh:
+  # Passage de chaque joueur (ticks) : textes animés, état (accroupi, invisible, taille).
+  interval: 2
+  # Durée de vie d'une valeur de placeholder (ticks) ; condition et groupe sont relus au même rythme.
+  placeholders: 5
+  # Placeholders relus plus ou moins souvent (texte exact du placeholder → ticks).
+  placeholder-intervals:
+    '%player_health_rounded%': 5
+  # Joueurs loin de tous ceux qui les voient : passage moins fréquent. De near à far (blocs), l'intervalle monte de
+  # interval à max-interval (ticks) selon la courbe (1 = droite, 2 = lent près, rapide loin).
+  distance:
+    enabled: true
+    near: 24.0
+    far: 96.0
+    max-interval: 100
+    curve: 2.0
+  # Animation de loin : au-delà de distance (blocs), le joueur qui regarde reçoit le texte immobile ({phase} à 0, chaque
+  # placeholder de still-placeholders remplacé, aussi entre accolades dans un autre placeholder). Il ne reçoit alors
+  # plus que les vrais changements. L'animation revient plus près que distance - hysteresis.
+  animation-lod:
+    enabled: true
+    distance: 16.0
+    hysteresis: 2.0
+    still-placeholders: {}
