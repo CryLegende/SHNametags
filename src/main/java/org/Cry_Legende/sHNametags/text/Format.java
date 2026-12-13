@@ -37,7 +37,8 @@ public final class Format {
             String hex = HEX.serialize(LEGACY.deserialize(s));
             s = MINI.serialize(HEX.deserialize(hex)).replace("\\<", "<").replace("\\", "");
         }
-        return MINI.deserialize(s);
+        // Morceaux voisins de même style fusionnés : moins d'octets dans chaque paquet
+        return MINI.deserialize(s).compact();
     }
 
     /** Texte sans mise en forme (lignes vides, debug). */

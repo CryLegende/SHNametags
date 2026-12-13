@@ -59,6 +59,8 @@ public final class Nametag {
     /** Dernier passage (tick du serveur) : le fil principal relance un passage qui ne tourne plus. */
     volatile long lastTick;
     volatile String lastThread = "";
+    /** Tick où le porteur a été vu visible pour la première fois après avoir été caché (-1 : pas en cours). */
+    private long visibleSince = -1;
 
     // État du porteur (écrit par son passage, ses évènements ou son fil réseau)
     volatile boolean hidden = true;
@@ -144,6 +146,18 @@ public final class Nametag {
         boolean spectator = player.getGameMode() == GameMode.SPECTATOR;
         boolean nowHidden = player.isDead() || spectator || player.isInvisible()
                 || player.hasPotionEffect(PotionEffectType.INVISIBILITY);
+        // Redevenu visible : le pseudo revient au tick suivant, après le paquet du serveur qui montre le corps
+        if (!nowHidden && hidden) {
+            if (visibleSince < 0 || visibleSince > now) {
+                visibleSince = now;
+                tags.onOwnerThreadLater(this, 1, this::tick);
+                nowHidden = true;
+            } else if (visibleSince == now) {
+                nowHidden = true;
+            }
+        } else if (nowHidden) {
+            visibleSince = -1;
+        }
         float nowScale = s.followScale ? ownerScale() : 1f;
         pose = player.getPose();
         poseFree = !(player.isFlying() || player.isGliding() || player.isSwimming() || player.isSleeping()
