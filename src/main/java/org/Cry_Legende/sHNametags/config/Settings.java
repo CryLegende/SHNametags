@@ -57,6 +57,8 @@ public final class Settings {
 
     public int interval = 2;
     public int placeholderTtl = 5;
+    /** Groupe du joueur relu toutes les N ticks (permissions : un changement de grade se voit au plus tard après). */
+    public int groupTtl = 100;
     /** Placeholder exact (minuscules) → durée de vie de sa valeur (ticks). */
     public Map<String, Integer> placeholderIntervals = Map.of();
     public boolean distanceEnabled = true;
@@ -105,6 +107,7 @@ public final class Settings {
 
         s.interval = Math.max(1, c.getInt("refresh.interval", s.interval));
         s.placeholderTtl = Math.max(1, c.getInt("refresh.placeholders", s.placeholderTtl));
+        s.groupTtl = Math.max(1, c.getInt("refresh.group", s.groupTtl));
         Map<String, Integer> rates = new LinkedHashMap<>();
         ConfigurationSection r = c.getConfigurationSection("refresh.placeholder-intervals");
         if (r != null) {

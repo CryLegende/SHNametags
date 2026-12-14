@@ -101,8 +101,10 @@ visibility:
 refresh:
   # Passage de chaque joueur (ticks) : textes animés, état (accroupi, invisible, taille).
   interval: 2
-  # Durée de vie d'une valeur de placeholder (ticks) ; condition et groupe sont relus au même rythme.
+  # Durée de vie d'une valeur de placeholder (ticks) ; les conditions des blocs sont relues au même rythme.
   placeholders: 5
+  # Groupe du joueur relu toutes les N ticks (ses permissions) : un changement de grade se voit au plus tard après.
+  group: 100
   # Placeholders relus plus ou moins souvent (texte exact du placeholder → ticks).
   placeholder-intervals:
     '%player_health_rounded%': 5

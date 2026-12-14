@@ -143,8 +143,6 @@ public final class Nametag {
     private final Map<String, Cached> values = new HashMap<>();
     private final Map<Line, String> lastRaw = new IdentityHashMap<>();
     private final Map<Line, Component> lastComponent = new IdentityHashMap<>();
-    /** Lignes à {phase} : un composant par texte déjà vu (le dégradé repasse par les mêmes 21 phases). */
-    private final Map<Line, Map<String, Component>> phases = new IdentityHashMap<>();
     private final Map<Component, Boolean> blank = new IdentityHashMap<>();
     /** Lignes qui bougent : dernier composant vu, tick du dernier changement et du précédent. */
     private final Map<Line, Component> motionSeen = new IdentityHashMap<>();
@@ -293,7 +291,7 @@ public final class Nametag {
         nextText = now + interval(s, nearest);
 
         boolean chosenChanged = false;
-        if (now - groupChecked >= s.placeholderTtl || chosen == null || chosenRender != compiled.render()) {
+        if (now - groupChecked >= s.groupTtl || chosen == null || chosenRender != compiled.render()) {
             Compiled.Group before = chosen;
             chosen = pickGroup(compiled);
             chosenChanged = chosen != before || chosenRender != compiled.render();
@@ -474,7 +472,7 @@ public final class Nametag {
         Rows key = new Rows(rows.toArray(new Component[0]));
         Wire.Text t = wire.get(key);
         if (t == null) {
-            if (wire.size() >= 128) {
+            if (wire.size() >= 256) {
                 wire.clear();
             }
             t = Wire.join(rows);
@@ -542,20 +540,9 @@ public final class Nametag {
         if (raw.equals(lastRaw.get(line))) {
             return lastComponent.get(line);
         }
-        Component c;
-        if (line.hasPhase()) {
-            Map<String, Component> known = phases.computeIfAbsent(line, k -> new HashMap<>());
-            c = known.get(raw);
-            if (c == null) {
-                if (known.size() >= 64) {
-                    known.clear();
-                }
-                c = Format.parse(raw);
-                known.put(raw, c);
-            }
-        } else {
-            c = Format.parse(raw);
-        }
+        // Mise en forme partagée par tous les pseudos : les phases d'un dégradé et les images d'un titre animé
+        // reviennent, et le même texte rend le même composant (les caches par identité plus bas le retrouvent)
+        Component c = Format.parse(raw);
         lastRaw.put(line, raw);
         lastComponent.put(line, c);
         return c;
@@ -589,7 +576,6 @@ public final class Nametag {
             values.clear();
             lastRaw.clear();
             lastComponent.clear();
-            phases.clear();
             lineVersion.clear();
             blank.clear();
             motionSeen.clear();
