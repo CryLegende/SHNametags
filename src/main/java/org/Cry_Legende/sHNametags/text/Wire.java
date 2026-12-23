@@ -45,6 +45,7 @@ public final class Wire {
     private static final int[] LEGACY = {0x000000, 0x0000AA, 0x00AA00, 0x00AAAA, 0xAA0000, 0xAA00AA, 0xFFAA00, 0xAAAAAA,
             0x555555, 0x5555FF, 0x55FF55, 0x55FFFF, 0xFF5555, 0xFF55FF, 0xFFFF55, 0xFFFFFF};
     private static final char[] HEX = "0123456789abcdef".toCharArray();
+    private static final char[] HEX_UPPER = "0123456789ABCDEF".toCharArray();
     /** Bits des styles, dans l'ordre de leurs codes (§k à §o) et de leurs noms. */
     private static final TextDecoration[] DECORATIONS = {TextDecoration.OBFUSCATED, TextDecoration.BOLD,
             TextDecoration.STRIKETHROUGH, TextDecoration.UNDERLINED, TextDecoration.ITALIC};
@@ -340,7 +341,7 @@ public final class Wire {
         if (color != null) {
             out.writeByte(8);
             out.writeUTF("color");
-            out.writeUTF(color instanceof NamedTextColor n ? n.toString() : String.format("#%06X", color.value()));
+            out.writeUTF(color instanceof NamedTextColor n ? n.toString() : hex(color.value()));
         }
         for (TextDecoration d : DECORATIONS) {
             TextDecoration.State state = s.decoration(d);
@@ -361,6 +362,16 @@ public final class Wire {
             }
         }
         out.writeByte(0);
+    }
+
+    /** « #RRGGBB », en majuscules comme PacketEvents. */
+    private static String hex(int rgb) {
+        char[] text = new char[7];
+        text[0] = '#';
+        for (int i = 1; i < 7; i++) {
+            text[i] = HEX_UPPER[rgb >> (24 - 4 * i) & 15];
+        }
+        return new String(text);
     }
 
     /** Morceaux écrits dans un même composant : style de base du composant, style courant après les codes. */

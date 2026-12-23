@@ -50,7 +50,31 @@ public final class Nametag {
     /** Une ligne qui a changé deux fois dans cette fenêtre (ticks) bouge : elle va dans le second affichage. */
     static final long MOTION_WINDOW = 100;
 
-    private record Cached(String value, long expires) {
+    /**
+     * Dernière lecture d'un placeholder : ce qu'il a rendu et ce qu'on en tire, qui n'est refait que s'il rend autre
+     * chose (ou que ses remplacements ont changé).
+     */
+    private static final class Cached {
+        final String raw;
+        final Map<String, String> replace;
+        final String value;
+        long expires;
+        private String compared;
+
+        Cached(String raw, Map<String, String> replace) {
+            this.raw = raw;
+            this.replace = replace;
+            String replaced = replace == null ? null : replace.get(Settings.normalize(raw));
+            this.value = replaced != null ? replaced : raw;
+        }
+
+        /** Valeur comparée à celles d'une condition. */
+        String compared() {
+            if (compared == null) {
+                compared = Settings.normalize(value);
+            }
+            return compared;
+        }
     }
 
     /** Ligne affichée : la ligne de la config (repère stable) et son texte du moment. */
@@ -498,7 +522,7 @@ public final class Nametag {
         for (int b = blocks.size() - 1; b >= 0; b--) {
             Compiled.Block block = blocks.get(b);
             if (block.condition() != null) {
-                String value = Settings.normalize(value(block.conditionToken(), s, now));
+                String value = read(block.conditionToken(), s, now).compared();
                 if (block.condition().values().contains(value) == block.condition().negate()) {
                     continue;
                 }
@@ -523,7 +547,7 @@ public final class Nametag {
         String[] got = new String[parts.size()];
         for (int i = 0; i < got.length; i++) {
             if (parts.get(i) instanceof Line.Token t) {
-                got[i] = value(t, s, now);
+                got[i] = read(t, s, now).value;
             }
         }
         // Aucune valeur changée depuis sa dernière mise en forme et pas de {phase} : même texte, rien à refaire
@@ -548,25 +572,24 @@ public final class Nametag {
         return c;
     }
 
-    /** Valeur d'un placeholder, relue quand sa durée de vie est passée, puis remplacée selon {@code replacements}. */
-    private String value(Line.Token t, Settings s, long now) {
+    /** Un placeholder, relu quand sa durée de vie est passée, sa valeur remplacée selon {@code replacements}. */
+    private Cached read(Line.Token t, Settings s, long now) {
         Cached c = values.get(t.key());
-        if (c != null && now < c.expires()) {
-            return c.value();
+        if (c != null && now < c.expires) {
+            return c;
         }
-        String v = tags.papi().apply(player, t.text());
+        String raw = tags.papi().apply(player, t.text());
         Map<String, String> replace = s.replacements.get(t.key());
-        if (replace != null) {
-            String r = replace.get(Settings.normalize(v));
-            if (r != null) {
-                v = r;
+        if (c == null || !c.raw.equals(raw) || c.replace != replace) {
+            Cached fresh = new Cached(raw, replace);
+            if (c == null || !c.value.equals(fresh.value)) {
+                valueVersion++;
             }
+            c = fresh;
+            values.put(t.key(), c);
         }
-        if (c == null || !c.value().equals(v)) {
-            valueVersion++;
-        }
-        values.put(t.key(), new Cached(v, now + s.placeholderIntervals.getOrDefault(t.key(), s.placeholderTtl)));
-        return v;
+        c.expires = now + s.placeholderIntervals.getOrDefault(t.key(), s.placeholderTtl);
+        return c;
     }
 
     /** Après un rechargement : tout est relu au prochain passage. */

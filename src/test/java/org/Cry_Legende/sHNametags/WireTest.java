@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -233,6 +234,36 @@ class WireTest {
         same("&7&lGris &f&oBlanc &#ABCDEF&nSouligné &kX");
         same("<gradient:#FF8A4C:#FF3B5C><b>Skill</b>Aura</gradient>");
         same("<italic>&cRouge <b>et gras</b></italic>");
+    }
+
+    @Test
+    void hexColorsAreWrittenByteForByteLikeStringFormat() throws java.io.IOException {
+        Random r = new Random(11);
+        List<Integer> colors = new ArrayList<>(List.of(0x000001, 0x00000F, 0x0000AB, 0x0A0B0C, 0x123456, 0xABCDEF, 0xF00000, 0xFFFFFE));
+        while (colors.size() < 200) {
+            int color = r.nextInt(0x1000000);
+            boolean legacy = false;
+            for (int l : LEGACY) {
+                legacy |= l == color;
+            }
+            if (!legacy) {
+                colors.add(color);
+            }
+        }
+        for (int color : colors) {
+            java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+            java.io.DataOutputStream out = new java.io.DataOutputStream(bytes);
+            out.writeByte(10);
+            out.writeByte(8);
+            out.writeUTF("text");
+            out.writeUTF("Cry");
+            out.writeByte(8);
+            out.writeUTF("color");
+            out.writeUTF(String.format("#%06X", color));
+            out.writeByte(0);
+            assertArrayEquals(bytes.toByteArray(), Wire.join(List.of(Component.text("Cry", TextColor.color(color)))).nbt(),
+                    Integer.toHexString(color));
+        }
     }
 
     @Test
