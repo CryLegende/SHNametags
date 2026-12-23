@@ -47,6 +47,10 @@ public final class Settings {
     public boolean removeEmptyLines = true;
 
     public boolean showOwnDefault = true;
+    /** Mondes de combat (noms exacts) pour %shnametags_zone_combat%. */
+    public Set<String> combatWorlds = Set.of();
+    /** Les régions au PvP autorisé comptent aussi comme zones de combat. */
+    public boolean combatPvpRegions = true;
     public byte sneakOpacity = 70;
     public boolean instantPose = true;
     public Walls walls = Walls.DIMMED;
@@ -90,6 +94,9 @@ public final class Settings {
         s.lineWidth = Math.max(1, c.getInt("render.line-width", s.lineWidth));
         s.followScale = c.getBoolean("render.follow-scale", s.followScale);
         s.removeEmptyLines = c.getBoolean("render.remove-empty-lines", s.removeEmptyLines);
+
+        s.combatWorlds = Set.copyOf(c.getStringList("combat.worlds"));
+        s.combatPvpRegions = c.getBoolean("combat.pvp-regions", s.combatPvpRegions);
 
         s.showOwnDefault = c.getBoolean("visibility.show-own-default", s.showOwnDefault);
         s.sneakOpacity = opacity(c.getInt("visibility.sneak.opacity", 70));

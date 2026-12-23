@@ -6,7 +6,7 @@ author: Cry_Legende
 description: "Pseudo des joueurs au-dessus de leur tête, sur plusieurs lignes : texte animé, placeholders, conditions."
 # packetevents envoie les affichages ; PlaceholderAPI est facultatif (placeholders des lignes, %shnametags_showown%)
 depend: [packetevents]
-softdepend: [PlaceholderAPI]
+softdepend: [PlaceholderAPI, WorldGuard]
 
 commands:
   shnametags:

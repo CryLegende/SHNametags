@@ -17,15 +17,20 @@ final class Papi {
         return PlaceholderAPI.setPlaceholders(player, text);
     }
 
-    /** {@code %shnametags_showown%} : true si le joueur voit son propre pseudo. */
+    /**
+     * {@code %shnametags_showown%} : true si le joueur voit son propre pseudo. {@code %shnametags_zone_combat%} : oui si le
+     * joueur est dans un monde de combat ou dans une région où le PvP est autorisé (config.yml, {@code combat}).
+     */
     static final class Expansion extends PlaceholderExpansion {
 
         private final String version;
         private final Predicate<Player> showOwn;
+        private final Predicate<Player> fighting;
 
-        Expansion(String version, Predicate<Player> showOwn) {
+        Expansion(String version, Predicate<Player> showOwn, Predicate<Player> fighting) {
             this.version = version;
             this.showOwn = showOwn;
+            this.fighting = fighting;
         }
 
         @Override
@@ -50,10 +55,13 @@ final class Papi {
 
         @Override
         public String onRequest(OfflinePlayer player, String params) {
+            Player online = player == null ? null : player.getPlayer();
+            if ("zone_combat".equalsIgnoreCase(params)) {
+                return online == null ? "" : fighting.test(online) ? "oui" : "non";
+            }
             if (!"showown".equalsIgnoreCase(params)) {
                 return null;
             }
-            Player online = player == null ? null : player.getPlayer();
             return online == null ? "" : String.valueOf(showOwn.test(online));
         }
     }

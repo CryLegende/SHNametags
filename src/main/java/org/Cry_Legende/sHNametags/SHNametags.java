@@ -9,6 +9,7 @@ import org.Cry_Legende.sHNametags.tag.Nametag;
 import org.Cry_Legende.sHNametags.tag.PacketListener;
 import org.Cry_Legende.sHNametags.tag.Tags;
 import org.bukkit.Bukkit;
+import org.bukkit.Location;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.PluginCommand;
@@ -37,6 +38,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.BiFunction;
+import java.util.function.Predicate;
 
 /**
  * Pseudo des joueurs au-dessus de leur tête. Les affichages n'existent que chez les clients (paquets) ; le détail
@@ -53,6 +55,8 @@ public final class SHNametags extends JavaPlugin implements Listener, TabExecuto
     private Preferences preferences;
     private PacketListener packets;
     private Papi.Expansion expansion;
+    // Null sans WorldGuard : seuls les mondes de combat comptent
+    private Predicate<Location> pvpRegion;
     private BukkitTask mainTask;
 
     @Override
@@ -92,10 +96,13 @@ public final class SHNametags extends JavaPlugin implements Listener, TabExecuto
             command.setTabCompleter(this);
         }
         if (papi) {
+            if (pm.isPluginEnabled("WorldGuard")) {
+                pvpRegion = Regions.pvpAllowed();
+            }
             expansion = new Papi.Expansion(getPluginMeta().getVersion(), p -> {
                 Nametag t = tags.get(p.getUniqueId());
                 return t == null ? tags.settings().showOwnDefault : t.showOwn();
-            });
+            }, this::inCombatZone);
             expansion.register();
         }
         mainTask = getServer().getScheduler().runTaskTimer(this, tags::mainTick, 1L, 1L);
@@ -119,6 +126,15 @@ public final class SHNametags extends JavaPlugin implements Listener, TabExecuto
         if (expansion != null) {
             expansion.unregister();
         }
+    }
+
+    /** Monde de combat de config.yml, ou région au PvP autorisé. */
+    private boolean inCombatZone(Player player) {
+        Settings s = tags.settings();
+        if (s.combatWorlds.contains(player.getWorld().getName())) {
+            return true;
+        }
+        return s.combatPvpRegions && pvpRegion != null && pvpRegion.test(player.getLocation());
     }
 
     private YamlConfiguration jarYaml(String name) {

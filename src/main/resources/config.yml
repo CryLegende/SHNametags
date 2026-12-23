@@ -20,10 +20,19 @@
 #
 # Placeholder (PlaceholderAPI) :
 #   %shnametags_showown%                        true si le joueur voit son propre pseudo, false sinon
+#   %shnametags_zone_combat%                    oui dans une zone de combat (section combat), non ailleurs
 #
 # Écriture des lignes : codes & (&a, &l, &#RRGGBB) et balises MiniMessage (<gradient:red:gold>…</gradient>) peuvent
 # se mélanger ; placeholders de PlaceholderAPI ; {phase} donne la phase d'un dégradé qui tourne (de -1 à 1, un tour
 # par seconde) : <gradient:red:gold:{phase}>%player_name%</gradient>.
+
+# Zones de combat, lues par %shnametags_zone_combat% (oui ou non). Sert à montrer les cœurs seulement là où ils
+# servent : mettez deux blocs avec une condition sur ce placeholder.
+combat:
+  # Mondes (noms exacts) entièrement considérés comme zones de combat.
+  worlds: []
+  # true : les régions WorldGuard au drapeau pvp autorisé (pvp: allow) comptent aussi.
+  pvp-regions: true
 
 # Groupes, du plus important au moins important.
 groups:

@@ -58,7 +58,7 @@ Avec en plus un titre fixe en dégradé au-dessus de chaque pseudo : 64,3 Ko/s (
 ## Dépendances
 
 - Obligatoire : `packetevents`
-- Optionnelle : `PlaceholderAPI` (placeholders des lignes et `%shnametags_showown%`)
+- Optionnelles : `PlaceholderAPI` (placeholders des lignes, `%shnametags_showown%`, `%shnametags_zone_combat%`), `WorldGuard` (régions de combat)
 
 ## Commandes
 
@@ -86,6 +86,7 @@ Le groupe d'un joueur se choisit par les permissions écrites dans `groups.<grou
 | Placeholder | Donne |
 |---|---|
 | `%shnametags_showown%` | `true` si le joueur voit son propre pseudo, `false` sinon. |
+| `%shnametags_zone_combat%` | `oui` dans un monde de `combat.worlds` ou dans une région WorldGuard où le PvP est autorisé (`combat.pvp-regions`), `non` ailleurs. Sert à montrer les cœurs seulement là où ils servent. |
 
 ## Configuration
 
