@@ -20,11 +20,10 @@ import org.Cry_Legende.socle.Numeros;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * Paquets envoyés pour un affichage de texte (indices des données d'entité du jeu 26.3, écrits dans la version du
- * serveur ; ViaVersion les traduit pour les autres clients).
+ * Paquets envoyés pour un affichage de texte (numéros des données d'entité demandés au serveur, écrits dans sa version ;
+ * ViaVersion les traduit pour les autres clients).
  */
 final class Packets {
 
@@ -40,9 +39,6 @@ final class Packets {
     static final int STYLE = Numeros.STYLE_TEXTE;
     static final byte SHADOW_FLAG = 0x01;
     static final byte SEE_THROUGH_FLAG = 0x02;
-
-    /** Paquets envoyés depuis le démarrage (mesure, /shnametags debug). */
-    static final AtomicLong SENT = new AtomicLong();
 
     private Packets() {
     }
@@ -149,7 +145,6 @@ final class Packets {
             if (b) {
                 user.writePacket(new WrapperPlayServerBundle());
             }
-            SENT.addAndGet(packets.length);
         } catch (RuntimeException ignored) {
             // joueur en cours de déconnexion
         }

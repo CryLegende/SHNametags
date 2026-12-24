@@ -10,7 +10,8 @@
 #   /shnametags reload                          relit config.yml et messages.yml ; un fichier illisible ne change rien
 #   /shnametags showown <joueur> <true|false>   le joueur voit son propre pseudo ou non (préférence gardée sur lui) ;
 #                                               depuis la console, rien n'est répondu (menus)
-#   /shnametags debug <joueur>                  groupe, lignes, état du pseudo et joueurs qui le voient
+#   /shnametags debug [joueur]                  coût du plugin depuis la lecture précédente ; avec un joueur : groupe,
+#                                               lignes, état de son pseudo et joueurs qui le voient
 #
 # Permissions :
 #   shnametags.admin                            toute l'administration (op), parent des trois suivantes
@@ -18,7 +19,7 @@
 #   groups.<groupe>.permission                  choix du groupe : le premier groupe de la liste dont le joueur a la
 #                                               permission est le sien (vide : tout le monde). Aucun : le dernier.
 #
-# Placeholder (PlaceholderAPI) :
+# Placeholders (PlaceholderAPI) :
 #   %shnametags_showown%                        true si le joueur voit son propre pseudo, false sinon
 #   %shnametags_zone_combat%                    oui dans une zone de combat (section combat), non ailleurs
 #

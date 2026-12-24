@@ -1,6 +1,6 @@
 package org.Cry_Legende.sHNametags;
 
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import org.Cry_Legende.socle.Couleurs;
 import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.file.YamlConfiguration;
 
@@ -28,7 +28,7 @@ final class Messages {
     void send(CommandSender to, String key, String... pairs) {
         String s = text(key, pairs);
         if (!s.isEmpty()) {
-            to.sendMessage(LegacyComponentSerializer.legacyAmpersand().deserialize(s));
+            to.sendMessage(Couleurs.composant(s));
         }
     }
 }

@@ -7,7 +7,6 @@ showown-usage: '&7&l« &c&lSH &8&l» &7Utilisation : &c/shnametags showown <joue
 showown-done: '&7&l« &a&lSH &8&l» &a{joueur} &7voit son propre pseudo : &a{valeur}&7.'
 reload-done: '&7&l« &a&lSH &8&l» &7SHNametags &arechargé&7 ({groupes} groupe(s)).'
 reload-failed: '&7&l« &c&lSH &8&l» &7Fichier &c{fichier} &7illisible, rien n''a changé : &c{erreur}'
-debug-usage: '&7&l« &c&lSH &8&l» &7Utilisation : &c/shnametags debug <joueur>&7.'
 debug-head: '&8&l» &e{joueur} &7: groupe &e{groupe}&7, {etat}&7, accroupi &e{accroupi}&7, taille &e{taille}&7, voit son pseudo &e{showown}&7, dernier passage il y a &e{passage} &7tick(s) (&e{fil}&7)'
 debug-lines: '&8&l» &7Lignes : &f{lignes} &8({octets} octets)'
 debug-viewers: '&8&l» &7Vu par &e{nombre} &7joueur(s) : {joueurs}'

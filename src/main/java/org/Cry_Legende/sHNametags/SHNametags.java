@@ -4,6 +4,7 @@ import com.github.retrooper.packetevents.PacketEvents;
 import com.destroystokyo.paper.event.player.PlayerPostRespawnEvent;
 import com.destroystokyo.paper.event.server.ServerTickEndEvent;
 import org.Cry_Legende.socle.FichierConfig;
+import org.Cry_Legende.socle.Socle;
 import org.Cry_Legende.sHNametags.config.Settings;
 import org.Cry_Legende.sHNametags.tag.Nametag;
 import org.Cry_Legende.sHNametags.tag.PacketListener;
@@ -26,7 +27,6 @@ import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerGameModeChangeEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
-import org.bukkit.permissions.Permission;
 import org.bukkit.plugin.PluginManager;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
@@ -61,13 +61,8 @@ public final class SHNametags extends JavaPlugin implements Listener, TabExecuto
 
     @Override
     public void onEnable() {
-        // Chargement à chaud : les permissions du plugin.yml ne sont pas enregistrées d'elles-mêmes
+        Socle.demarrer(this);
         PluginManager pm = getServer().getPluginManager();
-        for (Permission p : getPluginMeta().getPermissions()) {
-            if (pm.getPermission(p.getName()) == null) {
-                pm.addPermission(p);
-            }
-        }
         Settings settings;
         try {
             settings = Settings.load(FichierConfig.charger(this, "config.yml", CONTENTS));

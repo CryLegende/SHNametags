@@ -495,10 +495,6 @@ public final class Tags {
             rays.add(count);
         }
 
-        void packet() {
-            packets.increment();
-        }
-
         void packets(int n) {
             packets.add(n);
         }

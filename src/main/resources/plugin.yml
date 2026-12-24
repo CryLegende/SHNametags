@@ -30,5 +30,5 @@ permissions:
     description: Choisir si un joueur voit son propre pseudo (/shnametags showown <joueur> <true|false>).
     default: op
   shnametags.admin.debug:
-    description: État du pseudo d'un joueur et joueurs qui le voient (/shnametags debug <joueur>).
+    description: Coût du plugin, état du pseudo d'un joueur et joueurs qui le voient (/shnametags debug [joueur]).
     default: op
