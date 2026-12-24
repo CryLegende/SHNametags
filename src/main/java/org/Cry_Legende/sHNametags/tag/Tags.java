@@ -52,7 +52,7 @@ public final class Tags {
     private final Map<UUID, String> clientWorlds = new ConcurrentHashMap<>();
     /** Paire de joueurs → tick de son dernier rayon et ce qu'il a vu (bit 0). */
     private final Map<Long, Long> sight = new HashMap<>();
-    /** Pseudos dont c'est le tour de regarder les murs (rempli et vidé à chaque tick). */
+    /** Pseudos dont c'est le tour de regarder les murs, refait à chaque tick. */
     private final List<Nametag> due = new ArrayList<>();
     private final Location viewerAt = new Location(null, 0, 0, 0);
     private final AtomicInteger slots = new AtomicInteger();
@@ -316,6 +316,7 @@ public final class Tags {
         if (now % 200 == 0) {
             sight.clear();
         }
+        due.clear();
         for (Nametag tag : byOwner.values()) {
             if ((now + tag.slot) % 100 == 0) {
                 backfill(tag);
@@ -332,7 +333,6 @@ public final class Tags {
         }
         long start = System.nanoTime();
         int rays = turns(due, t -> t.wallsDue, s.wallRaysPerTick, t -> walls(t, s, now));
-        due.clear();
         stats.walls(System.nanoTime() - start, rays);
     }
 
