@@ -15,6 +15,7 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEn
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSetPassengers;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnEntity;
 import org.Cry_Legende.sHNametags.text.Wire;
+import org.Cry_Legende.socle.Numeros;
 
 import java.util.List;
 import java.util.Optional;
@@ -27,16 +28,16 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 final class Packets {
 
-    static final int POSE = 6;
-    static final int TRANSLATION = 11;
-    static final int SCALE = 12;
-    static final int BILLBOARD = 15;
-    static final int VIEW_RANGE = 17;
-    static final int TEXT = 23;
-    static final int LINE_WIDTH = 24;
-    static final int BACKGROUND = 25;
-    static final int OPACITY = 26;
-    static final int STYLE = 27;
+    static final int POSE = Numeros.POSE;
+    static final int TRANSLATION = Numeros.DECALAGE;
+    static final int SCALE = Numeros.ECHELLE;
+    static final int BILLBOARD = Numeros.FACE_AU_JOUEUR;
+    static final int VIEW_RANGE = Numeros.PORTEE;
+    static final int TEXT = Numeros.TEXTE;
+    static final int LINE_WIDTH = Numeros.LARGEUR_LIGNE;
+    static final int BACKGROUND = Numeros.FOND;
+    static final int OPACITY = Numeros.OPACITE_TEXTE;
+    static final int STYLE = Numeros.STYLE_TEXTE;
     static final byte SHADOW_FLAG = 0x01;
     static final byte SEE_THROUGH_FLAG = 0x02;
 
