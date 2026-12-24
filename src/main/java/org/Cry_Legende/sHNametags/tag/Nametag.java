@@ -127,6 +127,9 @@ public final class Nametag {
     volatile boolean extraEver;
     /** Décalage du passage des murs (étale les porteurs sur l'intervalle). */
     final int slot;
+    // Fil principal : tick à partir duquel c'est son tour de regarder les murs, et tick de son dernier tour
+    long wallsDue;
+    long wallsSeen = -1;
     final Map<UUID, Viewer> viewers = new ConcurrentHashMap<>();
     final Viewer selfView;
 

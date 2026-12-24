@@ -57,6 +57,8 @@ public final class Settings {
     public byte wallOpacity = 55;
     public double wallMaxDistance = 48;
     public int wallInterval = 5;
+    /** Rayons lancés au plus à chaque tick, tous pseudos confondus : une foule se les partage. */
+    public int wallRaysPerTick = 1000;
     public Set<String> hiddenWorlds = Set.of();
 
     public int interval = 2;
@@ -110,6 +112,7 @@ public final class Settings {
         s.wallOpacity = opacity(c.getInt("visibility.walls.opacity", 55));
         s.wallMaxDistance = Math.max(0, c.getDouble("visibility.walls.max-distance", s.wallMaxDistance));
         s.wallInterval = Math.max(1, c.getInt("visibility.walls.check-interval", s.wallInterval));
+        s.wallRaysPerTick = Math.max(1, c.getInt("visibility.walls.max-rays-per-tick", s.wallRaysPerTick));
         s.hiddenWorlds = Set.copyOf(c.getStringList("visibility.walls.hidden-worlds"));
 
         s.interval = Math.max(1, c.getInt("refresh.interval", s.interval));

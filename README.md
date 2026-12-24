@@ -42,7 +42,7 @@ SHNametags n'envoie aucune équipe : le pseudo vanilla au-dessus de la tête est
 - Un client ne reçoit que les entrées qui ont changé pour lui, rien quand le texte est le même. De loin, le texte animé devient immobile (`refresh.animation-lod`).
 - **Un envoi par joueur et par tick.** Les mises à jour du fil principal pour un même joueur (tous pseudos confondus) partent ensemble à la fin du tick ; la touche d'accroupissement et les paquets du serveur partent tout de suite.
 - **Petites connexions** : plafond d'octets de texte par joueur et par seconde (`network.max-bytes-per-second`). Au-delà, une animation saute des images chez ce joueur seulement ; le dernier texte part toujours.
-- Les murs sont regardés sur le fil principal (jamais pendant le passage des mondes), un rayon par paire de joueurs.
+- Les murs sont regardés sur le fil principal (jamais pendant le passage des mondes), un rayon par paire de joueurs, `max-rays-per-tick` au plus par tick : dans une foule, chacun attend son tour, le plus en retard d'abord.
 
 Mesures sur un serveur d'essai, 30 joueurs serrés dont 10 au pseudo en dégradé animé, chez un joueur qui les voit tous (compression du proxy refaite paquet par paquet comme Velocity) :
 
@@ -54,7 +54,7 @@ Mesures sur un serveur d'essai, 30 joueurs serrés dont 10 au pseudo en dégrad�
 | Processeur du serveur d'essai (110 ms/s sans pseudos) | 827 ms/s | 630 ms/s | **227 ms/s** |
 | Temps d'un passage de joueur (fil principal) | — | 11,0 µs | 9,5 µs |
 
-Avec en plus un titre fixe en dégradé au-dessus de chaque pseudo : 64,3 Ko/s (26,7 compressés) en 1.0.0, 15,1 Ko/s (9,9) en 1.1.0. Les images d'animation restent les mêmes (10 par seconde et par pseudo animé) ; un pseudo à deux affichages qui s'accroupit met à jour ses deux affichages. Rendu vérifié au pixel près sur un vrai client contre la 1.0.0 (face, accroupi, derrière un mur, taille 2, dégradé). À 200 joueurs, les passages coûtent environ 1 ms par tick au fil principal.
+Avec en plus un titre fixe en dégradé au-dessus de chaque pseudo : 64,3 Ko/s (26,7 compressés) en 1.0.0, 15,1 Ko/s (9,9) en 1.1.0. Les images d'animation restent les mêmes (10 par seconde et par pseudo animé) ; un pseudo à deux affichages qui s'accroupit met à jour ses deux affichages. Rendu vérifié au pixel près sur un vrai client contre la 1.0.0 (face, accroupi, derrière un mur, taille 2, dégradé). À 200 joueurs, les passages coûtent environ 1 ms par tick au fil principal, et les murs 0,8 ms au plus (1 000 rayons de 0,8 µs), même tous réunis au même endroit.
 
 ## Dépendances
 

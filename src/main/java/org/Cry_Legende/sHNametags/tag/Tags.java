@@ -12,8 +12,10 @@ import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 
-import java.util.Collection;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -21,6 +23,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiFunction;
+import java.util.function.ToIntFunction;
+import java.util.function.ToLongFunction;
 
 /**
  * Tous les pseudos : par joueur et par identifiant d'entité (les paquets ne connaissent que lui), le passage de chaque
@@ -46,7 +50,11 @@ public final class Tags {
     private final Map<UUID, ScheduledTask> tasks = new ConcurrentHashMap<>();
     /** Monde du client de chaque joueur (paquets de connexion et de réapparition). */
     private final Map<UUID, String> clientWorlds = new ConcurrentHashMap<>();
+    /** Paire de joueurs → tick de son dernier rayon et ce qu'il a vu (bit 0). */
     private final Map<Long, Long> sight = new HashMap<>();
+    /** Pseudos dont c'est le tour de regarder les murs (rempli et vidé à chaque tick). */
+    private final List<Nametag> due = new ArrayList<>();
+    private final Location viewerAt = new Location(null, 0, 0, 0);
     private final AtomicInteger slots = new AtomicInteger();
     private volatile Compiled compiled;
     private int renders;
@@ -140,10 +148,6 @@ public final class Tags {
 
     Player player(UUID id) {
         return players.get(id);
-    }
-
-    public Collection<Nametag> all() {
-        return byOwner.values();
     }
 
     void rekey(Nametag tag, int oldId, int newId) {
@@ -312,8 +316,6 @@ public final class Tags {
         if (now % 200 == 0) {
             sight.clear();
         }
-        long spent = 0;
-        int rays = 0;
         for (Nametag tag : byOwner.values()) {
             if ((now + tag.slot) % 100 == 0) {
                 backfill(tag);
@@ -321,25 +323,46 @@ public final class Tags {
             if ((now + tag.slot) % 20 == 0 && now - tag.lastTick > 3L * s.interval + 20 && tag.player.isOnline()) {
                 schedule(tag);
             }
-            if (s.walls != Settings.Walls.DIMMED || (now + tag.slot) % s.wallInterval != 0) {
-                continue;
+            if (s.walls == Settings.Walls.DIMMED && now >= tag.wallsDue) {
+                due.add(tag);
             }
-            long start = System.nanoTime();
-            rays += walls(tag, s, now);
-            spent += System.nanoTime() - start;
         }
-        if (spent > 0) {
-            stats.walls(spent, rays);
+        if (due.isEmpty()) {
+            return;
         }
+        long start = System.nanoTime();
+        int rays = turns(due, t -> t.wallsDue, s.wallRaysPerTick, t -> walls(t, s, now));
+        due.clear();
+        stats.walls(System.nanoTime() - start, rays);
     }
 
-    /** Murs : un rayon par paire de joueurs (le même sert dans les deux sens pendant l'intervalle). */
+    /**
+     * Fait passer ceux dont c'est le tour, le plus en retard d'abord, jusqu'à ce que {@code budget} rayons soient lancés. Les
+     * autres gardent leur tour : une foule se partage les rayons d'un tick, personne n'est oublié. Rend les rayons lancés.
+     */
+    static <T> int turns(List<T> due, ToLongFunction<T> since, int budget, ToIntFunction<T> work) {
+        due.sort(Comparator.comparingLong(since));
+        int rays = 0;
+        for (int i = 0; i < due.size() && rays < budget; i++) {
+            rays += work.applyAsInt(due.get(i));
+        }
+        return rays;
+    }
+
+    /** Prochain tour de murs : tous les {@code interval} ticks, à un tick propre à chaque pseudo ({@code slot}). */
+    static long nextWalls(long now, int slot, int interval) {
+        return now + interval - Math.floorMod(now + slot, interval);
+    }
+
+    /** Murs : un rayon par paire de joueurs, le même sert dans les deux sens. Rend les rayons lancés. */
     private int walls(Nametag tag, Settings s, long now) {
         boolean skip = tag.hidden || tag.shift || tag.wallsHide;
         Player owner = tag.player;
         World w = owner.getWorld();
-        Location eye = skip ? null : owner.getEyeLocation();
         double max = s.wallMaxDistance * s.wallMaxDistance;
+        long before = tag.wallsSeen;
+        tag.wallsSeen = now;
+        tag.wallsDue = nextWalls(now, tag.slot, s.wallInterval);
         int rays = 0;
         for (Viewer v : tag.viewers.values()) {
             if (v.self) {
@@ -348,13 +371,17 @@ public final class Tags {
             boolean obscured = false;
             if (!skip && v.main.spawned) {
                 Player vp = v.player;
-                if (vp.getWorld() == w) {
-                    Location ve = vp.getEyeLocation();
-                    if (ve.distanceSquared(eye) <= max) {
+                Location at = vp.getLocation(viewerAt);
+                if (at.getWorld() == w) {
+                    double dx = at.getX() - tag.x;
+                    double dy = at.getY() - tag.y;
+                    double dz = at.getZ() - tag.z;
+                    if (dx * dx + dy * dy + dz * dz <= max) {
                         long key = pair(tag.entityId, vp.getEntityId());
                         Long known = sight.get(key);
                         boolean visible;
-                        if (known != null && now - (known >> 1) < s.wallInterval) {
+                        // Rayon lancé depuis le dernier tour de ce pseudo (par l'autre joueur de la paire) : il sert encore
+                        if (known != null && (known >> 1) > before) {
                             visible = (known & 1) == 1;
                         } else {
                             visible = vp.hasLineOfSight(owner);

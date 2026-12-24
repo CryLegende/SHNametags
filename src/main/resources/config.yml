@@ -103,7 +103,11 @@ visibility:
     opacity: 55
     # Au-delà de cette distance (blocs), pas de rayon : les blocs cachent le pseudo.
     max-distance: 48.0
+    # Ticks entre deux rayons pour une même paire de joueurs (5 : quatre fois par seconde).
     check-interval: 5
+    # Rayons au plus par tick, tous pseudos confondus. Au-delà (environ 100 joueurs réunis au même endroit), chaque pseudo
+    # attend son tour : il met un peu plus de temps à s'atténuer derrière un mur, et le serveur garde son rythme.
+    max-rays-per-tick: 1000
     # Mondes (noms exacts) où les blocs cachent toujours le pseudo, quel que soit le mode.
     hidden-worlds: []
 
