@@ -3,7 +3,7 @@ package org.Cry_Legende.sHNametags;
 import com.github.retrooper.packetevents.PacketEvents;
 import com.destroystokyo.paper.event.player.PlayerPostRespawnEvent;
 import com.destroystokyo.paper.event.server.ServerTickEndEvent;
-import org.Cry_Legende.sHNametags.config.FichierConfig;
+import org.Cry_Legende.socle.FichierConfig;
 import org.Cry_Legende.sHNametags.config.Settings;
 import org.Cry_Legende.sHNametags.tag.Nametag;
 import org.Cry_Legende.sHNametags.tag.PacketListener;
