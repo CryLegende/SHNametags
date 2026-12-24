@@ -4,6 +4,7 @@ import com.github.retrooper.packetevents.PacketEvents;
 import com.destroystokyo.paper.event.player.PlayerPostRespawnEvent;
 import com.destroystokyo.paper.event.server.ServerTickEndEvent;
 import org.Cry_Legende.socle.FichierConfig;
+import org.Cry_Legende.socle.FichierYaml;
 import org.Cry_Legende.socle.Socle;
 import org.Cry_Legende.sHNametags.config.Settings;
 import org.Cry_Legende.sHNametags.tag.Nametag;
@@ -32,8 +33,6 @@ import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
 
 import java.io.IOException;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -67,14 +66,14 @@ public final class SHNametags extends JavaPlugin implements Listener, TabExecuto
         try {
             settings = Settings.load(FichierConfig.charger(this, "config.yml", CONTENTS));
         } catch (IOException | InvalidConfigurationException e) {
-            getLogger().severe("config.yml illisible, valeurs du jar utilisées jusqu'à /shnametags reload : " + e.getMessage());
+            getLogger().severe("config.yml illisible, valeurs du jar utilisées jusqu'à la correction puis /shnametags reload : " + reason(e));
             settings = Settings.load(jarYaml("config.yml"));
         }
         settings.warnings.forEach(w -> getLogger().warning("config.yml : " + w));
         try {
             messages = new Messages(FichierConfig.charger(this, "messages.yml"));
         } catch (IOException | InvalidConfigurationException e) {
-            getLogger().severe("messages.yml illisible, textes du jar utilisés : " + e.getMessage());
+            getLogger().severe("messages.yml illisible, textes du jar utilisés : " + reason(e));
             messages = new Messages(jarYaml("messages.yml"));
         }
 
@@ -132,14 +131,19 @@ public final class SHNametags extends JavaPlugin implements Listener, TabExecuto
         return s.combatPvpRegions && pvpRegion != null && pvpRegion.test(player.getLocation());
     }
 
-    private YamlConfiguration jarYaml(String name) {
+    private static YamlConfiguration jarYaml(String name) {
         YamlConfiguration y = new YamlConfiguration();
-        try (InputStreamReader r = new InputStreamReader(getResource(name), StandardCharsets.UTF_8)) {
-            y.load(r);
-        } catch (IOException | InvalidConfigurationException | NullPointerException e) {
-            getLogger().severe(name + " du jar illisible : " + e.getMessage());
+        try {
+            y.loadFromString(FichierYaml.duJar(name));
+        } catch (IOException | InvalidConfigurationException ignored) {
+            // fichier du jar toujours valide
         }
         return y;
+    }
+
+    /** Ce qui ne va pas dans un fichier, ligne comprise, sans son nom (donné à part). */
+    private static String reason(Exception e) {
+        return (e instanceof InvalidConfigurationException && e.getCause() != null ? e.getCause() : e).getMessage();
     }
 
     // ------------------------------------------------------------------------------------------ évènements
@@ -248,7 +252,7 @@ public final class SHNametags extends JavaPlugin implements Listener, TabExecuto
             file = "messages.yml";
             texts = new Messages(FichierConfig.charger(this, "messages.yml"));
         } catch (IOException | InvalidConfigurationException e) {
-            messages.send(sender, "reload-failed", "fichier", file, "erreur", e.getMessage());
+            messages.send(sender, "reload-failed", "fichier", file, "erreur", reason(e));
             return;
         }
         settings.warnings.forEach(w -> getLogger().warning("config.yml : " + w));
