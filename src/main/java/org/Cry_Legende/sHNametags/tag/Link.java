@@ -24,6 +24,8 @@ final class Link {
     final UUID id;
     /** Connexion vue par PacketEvents (peut arriver après le joueur : prise au premier paquet qui la donne). */
     volatile User user;
+    /** Blocs à ajouter à la hauteur des pseudos chez ce client ({@link Tags#seat}). */
+    final float seat;
     private final Tags tags;
     private final ConcurrentLinkedQueue<Viewer> queue = new ConcurrentLinkedQueue<>();
     private final AtomicBoolean scheduled = new AtomicBoolean();
@@ -38,9 +40,10 @@ final class Link {
     private final ArrayDeque<Viewer> held = new ArrayDeque<>();
     private boolean retryDue;
 
-    Link(UUID id, User user, Tags tags) {
+    Link(UUID id, User user, float seat, Tags tags) {
         this.id = id;
         this.user = user;
+        this.seat = seat;
         this.tags = tags;
     }
 

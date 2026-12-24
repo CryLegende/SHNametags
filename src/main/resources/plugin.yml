@@ -4,9 +4,10 @@ main: org.Cry_Legende.sHNametags.SHNametags
 api-version: '1.21'
 author: Cry_Legende
 description: "Pseudo des joueurs au-dessus de leur tête, sur plusieurs lignes : texte animé, placeholders, conditions."
-# packetevents envoie les affichages ; PlaceholderAPI est facultatif (placeholders des lignes, %shnametags_showown%)
+# packetevents envoie les affichages. Facultatifs : PlaceholderAPI (placeholders des lignes, %shnametags_showown%), WorldGuard
+# (régions de combat), ViaVersion (hauteur du pseudo chez les clients d'avant la 1.20.2)
 depend: [packetevents]
-softdepend: [PlaceholderAPI, WorldGuard]
+softdepend: [PlaceholderAPI, WorldGuard, ViaVersion]
 
 commands:
   shnametags:

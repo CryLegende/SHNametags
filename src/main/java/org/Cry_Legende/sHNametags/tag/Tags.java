@@ -5,6 +5,7 @@ import com.github.retrooper.packetevents.protocol.player.User;
 import io.github.retrooper.packetevents.util.SpigotReflectionUtil;
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import org.Cry_Legende.sHNametags.config.Settings;
+import org.Cry_Legende.socle.ViaSupport;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
@@ -26,6 +27,9 @@ import java.util.function.BiFunction;
  * porteur sur son fil, et le passage du fil principal (murs, rattrapage des joueurs qui voient).
  */
 public final class Tags {
+
+    /** Premier protocole (1.20.2) où un passager est assis au sommet de la tête. */
+    private static final int SEAT_ON_TOP = 764;
 
     private final Plugin plugin;
     private final BiFunction<Player, String, String> papi;
@@ -153,11 +157,23 @@ public final class Tags {
 
     /** Connexion du joueur (créée au besoin) ; la connexion de PacketEvents est prise dès qu'elle est connue. */
     Link link(UUID id, User user) {
-        Link l = links.computeIfAbsent(id, k -> new Link(k, user, this));
+        Link l = links.computeIfAbsent(id, k -> {
+            Player p = players.get(k);
+            return new Link(k, user, p == null ? 0f : seat(ViaSupport.protocol(p)), this);
+        });
         if (l.user == null && user != null) {
             l.user = user;
         }
         return l;
+    }
+
+    /**
+     * Blocs à ajouter à la hauteur du pseudo chez un client de ce protocole (0 : inconnu, comme un client récent). Ce qui est
+     * monté sur un joueur debout tient à 1,35 bloc de ses pieds jusqu'à la 1.20.1, au sommet de sa tête (1,8) ensuite : sans
+     * cela, un ancien client lit le pseudo dans le visage du porteur.
+     */
+    static float seat(int protocol) {
+        return protocol > 0 && protocol < SEAT_ON_TOP ? 0.45f : 0f;
     }
 
     /**

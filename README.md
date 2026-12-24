@@ -26,7 +26,8 @@ Utilisé sur : **Opale · Lobby**.
 - **Joueur caché** (vanish) : seuls ceux qui le voient voient aussi son pseudo.
 - **Accroupi** : texte atténué, jamais vu à travers les murs ; la posture accroupie est envoyée aux autres dès la touche (jamais en vol, en élytres, à la nage, sur une monture ni sous un plafond trop bas pour se relever).
 - **Murs** : `DIMMED` atténue le pseudo derrière un mur (un rayon par paire de joueurs toutes les `check-interval` ticks, jusqu'à `max-distance`) ; dans les mondes de `hidden-worlds`, les blocs le cachent.
-- **Son propre pseudo** (vue à la troisième personne) : choix de chaque joueur, gardé sur lui (`/shnametags showown`, par exemple depuis un menu de réglages).
+- **Son propre pseudo** (vue à la troisième personne) : choix de chaque joueur, gardé sur lui (`/shnametags showown`, par exemple depuis un menu de réglages). Il revient tout seul après une mort ou un changement de monde, même quand un plugin en retire l'écran de chargement.
+- **Clients 1.19.4 à 1.20.1** : leur jeu assoit plus bas ce qui est monté sur un joueur ; le pseudo y est relevé d'autant, à la même hauteur au-dessus de la tête que sur les clients récents.
 
 ## Pseudo vanilla et liste des joueurs
 
@@ -58,7 +59,7 @@ Avec en plus un titre fixe en dégradé au-dessus de chaque pseudo : 64,3 Ko/s (
 ## Dépendances
 
 - Obligatoire : `packetevents`
-- Optionnelles : `PlaceholderAPI` (placeholders des lignes, `%shnametags_showown%`, `%shnametags_zone_combat%`), `WorldGuard` (régions de combat)
+- Optionnelles : `PlaceholderAPI` (placeholders des lignes, `%shnametags_showown%`, `%shnametags_zone_combat%`), `WorldGuard` (régions de combat), `ViaVersion` (version des anciens clients)
 
 ## Commandes
 

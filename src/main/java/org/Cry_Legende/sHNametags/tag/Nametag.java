@@ -841,7 +841,7 @@ public final class Nametag {
             seeThrough = false;
         }
         float sc = scale;
-        float ty = s.height * sc;
+        float ty = s.height * sc + link.seat;
         int render = compiled.render();
         boolean mainBefore = v.main.spawned;
         boolean extraBefore = v.extra.spawned;
