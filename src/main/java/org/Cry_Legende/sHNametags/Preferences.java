@@ -25,12 +25,14 @@ final class Preferences {
 
     private static final NamespacedKey OLD_KEY = new NamespacedKey("unlimitednametags", "pref_show_own_self");
 
+    private final Plugin plugin;
     private final NamespacedKey key;
     private final Path list;
     private final Logger log;
     private final Set<UUID> pending = ConcurrentHashMap.newKeySet();
 
     Preferences(Plugin plugin) {
+        this.plugin = plugin;
         this.key = new NamespacedKey(plugin, "show_own");
         this.list = plugin.getDataFolder().toPath().resolve("reprise").resolve("show-own-false.txt");
         this.log = plugin.getLogger();
@@ -70,7 +72,8 @@ final class Preferences {
                 own = false;
                 pdc.set(key, PersistentDataType.BOOLEAN, false);
             }
-            save();
+            // Le choix est déjà sur le joueur : si l'écriture se perd, il sera seulement repris une deuxième fois
+            plugin.getServer().getScheduler().runTaskAsynchronously(plugin, this::save);
         }
         return own == null ? fallback : own;
     }
