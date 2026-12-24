@@ -1,7 +1,7 @@
 package org.Cry_Legende.sHNametags;
 
-import me.clip.placeholderapi.PlaceholderAPI;
 import me.clip.placeholderapi.expansion.PlaceholderExpansion;
+import org.Cry_Legende.socle.Variables;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
 
@@ -14,7 +14,7 @@ final class Papi {
     }
 
     static String apply(Player player, String text) {
-        return PlaceholderAPI.setPlaceholders(player, text);
+        return Variables.remplacer(player, text);
     }
 
     /**
