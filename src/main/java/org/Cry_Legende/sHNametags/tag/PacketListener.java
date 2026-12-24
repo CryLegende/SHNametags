@@ -27,7 +27,8 @@ import java.util.UUID;
  *   <li>destruction du porteur : ses affichages sont ajoutés au même paquet (aucun ne peut rester seul) ;</li>
  *   <li>liste des passagers du porteur : nos affichages y sont remis à la fin (un autre plugin qui y met les siens, un
  *   joueur assis sur la tête), la liste sans eux est gardée pour nos propres envois ;</li>
- *   <li>réapparition, changement de monde, caméra, attribut de taille, touche d'accroupissement.</li>
+ *   <li>réapparition (même annulée par le changement de monde sans écran de chargement), caméra, attribut de taille,
+ *   touche d'accroupissement.</li>
  * </ul>
  * Priorité haute : les plugins qui complètent la liste des passagers passent avant.
  */
@@ -51,7 +52,9 @@ public final class PacketListener extends PacketListenerAbstract {
         }
         User user = event.getUser();
         UUID viewer = user == null ? null : user.getUUID();
-        if (viewer == null || event.isCancelled()) {
+        // Une réapparition annulée compte quand même : le changement de monde sans écran de chargement la remplace par le
+        // retrait de toutes les entités du client, son propre pseudo compris
+        if (viewer == null || (event.isCancelled() && type != PacketType.Play.Server.RESPAWN)) {
             return;
         }
         if (type == PacketType.Play.Server.SPAWN_ENTITY) {
@@ -65,8 +68,8 @@ public final class PacketListener extends PacketListenerAbstract {
         } else if (type == PacketType.Play.Server.SET_PASSENGERS) {
             passengers(event, viewer);
         } else if (type == PacketType.Play.Server.RESPAWN) {
-            WrapperPlayServerRespawn p = new WrapperPlayServerRespawn(event);
-            String world = p.getWorldName().orElse(null);
+            // Annulée : le client garde son monde (null : celui qu'on lui connaît ne change pas), mais plus rien dedans
+            String world = event.isCancelled() ? null : new WrapperPlayServerRespawn(event).getWorldName().orElse(null);
             Nametag self = tags.get(viewer);
             event.getTasksAfterSend().add(() -> {
                 tags.clientWorld(viewer, world);

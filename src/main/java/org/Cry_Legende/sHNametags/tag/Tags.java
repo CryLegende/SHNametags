@@ -263,7 +263,10 @@ public final class Tags {
         }
     }
 
-    /** Monde du client après connexion ou réapparition : un autre monde efface toutes ses entités. */
+    /**
+     * Monde du client après connexion ou réapparition : un autre monde efface toutes ses entités. Null : ses entités sont
+     * effacées sans qu'il change de monde (changement de monde sans écran de chargement).
+     */
     void clientWorld(UUID viewerId, String world) {
         String before = world == null ? null : clientWorlds.put(viewerId, world);
         if (before != null && before.equals(world)) {
