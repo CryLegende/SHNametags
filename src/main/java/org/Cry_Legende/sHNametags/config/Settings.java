@@ -1,8 +1,13 @@
 package org.Cry_Legende.sHNametags.config;
 
+import org.bukkit.Bukkit;
+import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.Tag;
 import org.bukkit.configuration.ConfigurationSection;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -59,6 +64,8 @@ public final class Settings {
     public int wallInterval = 5;
     /** Rayons lancés au plus à chaque tick, tous pseudos confondus : une foule se les partage. */
     public int wallRaysPerTick = 1000;
+    /** Blocs au travers desquels on voit (verre, barrière…) : le pseudo derrière eux reste normal. */
+    public Set<Material> seeThroughBlocks = Set.of();
     public Set<String> hiddenWorlds = Set.of();
 
     public int interval = 2;
@@ -113,6 +120,8 @@ public final class Settings {
         s.wallMaxDistance = Math.max(0, c.getDouble("visibility.walls.max-distance", s.wallMaxDistance));
         s.wallInterval = Math.max(1, c.getInt("visibility.walls.check-interval", s.wallInterval));
         s.wallRaysPerTick = Math.max(1, c.getInt("visibility.walls.max-rays-per-tick", s.wallRaysPerTick));
+        s.seeThroughBlocks = BlockNames.parse(c.getStringList("visibility.walls.see-through-blocks"), Settings::blockGroup,
+                "visibility.walls.see-through-blocks", s.warnings);
         s.hiddenWorlds = Set.copyOf(c.getStringList("visibility.walls.hidden-worlds"));
 
         s.interval = Math.max(1, c.getInt("refresh.interval", s.interval));
@@ -249,6 +258,13 @@ public final class Settings {
             b.append(ch);
         }
         return b.toString().trim().toLowerCase(Locale.ROOT);
+    }
+
+    /** Blocs d'un groupe du jeu ({@code minecraft:impermeable}), {@code null} s'il n'existe pas. */
+    private static Collection<Material> blockGroup(String name) {
+        NamespacedKey key = NamespacedKey.fromString(name);
+        Tag<Material> tag = key == null ? null : Bukkit.getTag(Tag.REGISTRY_BLOCKS, key, Material.class);
+        return tag == null ? null : tag.getValues();
     }
 
     /** Opacité de 0 à 255 (255 : opaque) en octet du client (-1 : opaque). */

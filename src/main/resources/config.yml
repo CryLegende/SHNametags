@@ -97,8 +97,8 @@ visibility:
     # serveur ; jamais en vol, en élytres, à la nage, sur une monture ni sous un plafond trop bas pour se relever.
     instant-pose: true
   walls:
-    # DIMMED : pseudo atténué à travers les murs, normal sinon (un rayon par paire de joueurs, toutes les
-    # check-interval ticks) ; HIDDEN : les blocs le cachent ; VISIBLE : toujours visible à travers.
+    # DIMMED : pseudo atténué à travers les murs, normal sinon (un rayon par paire de joueurs, deux si un bloc arrête le
+    # premier, toutes les check-interval ticks) ; HIDDEN : les blocs le cachent ; VISIBLE : toujours visible à travers.
     mode: DIMMED
     # Opacité du texte vu à travers un mur (même échelle que sneak.opacity).
     opacity: 55
@@ -109,6 +109,22 @@ visibility:
     # Rayons au plus par tick, tous pseudos confondus. Au-delà (environ 100 joueurs réunis au même endroit), chaque pseudo
     # attend son tour : il met un peu plus de temps à s'atténuer derrière un mur, et le serveur garde son rythme.
     max-rays-per-tick: 1000
+    # Blocs au travers desquels on voit : ils ne comptent pas comme un mur, le pseudo derrière eux reste normal. Une ligne :
+    # un bloc (slime_block), un groupe du jeu (#minecraft:impermeable : barrière et tous les verres) ou un nom avec une étoile
+    # (*glass_pane : toutes les vitres). Les feuilles et les portes restent des murs. Liste vide : tout bloc solide est un mur.
+    see-through-blocks:
+      - '#minecraft:impermeable'
+      - '*glass_pane'
+      - '#minecraft:bars'
+      - '#minecraft:chains'
+      - '*copper_grate'
+      - ice
+      - frosted_ice
+      - slime_block
+      - honey_block
+      - beacon
+      - '*spawner'
+      - scaffolding
     # Mondes (noms exacts) où les blocs cachent toujours le pseudo, quel que soit le mode.
     hidden-worlds: []
 

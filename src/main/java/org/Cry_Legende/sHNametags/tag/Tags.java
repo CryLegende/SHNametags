@@ -7,10 +7,13 @@ import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import org.Cry_Legende.sHNametags.config.Settings;
 import org.Cry_Legende.socle.ViaSupport;
 import org.bukkit.Bukkit;
+import org.bukkit.FluidCollisionMode;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
+import org.bukkit.util.Vector;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -354,7 +357,10 @@ public final class Tags {
         return now + interval - Math.floorMod(now + slot, interval);
     }
 
-    /** Murs : un rayon par paire de joueurs, le même sert dans les deux sens. Rend les rayons lancés. */
+    /**
+     * Murs : un rayon par paire de joueurs (un second au travers des blocs transparents si un bloc arrête le premier), le même
+     * résultat sert dans les deux sens. Rend les rayons lancés.
+     */
     private int walls(Nametag tag, Settings s, long now) {
         boolean skip = tag.hidden || tag.shift || tag.wallsHide;
         Player owner = tag.player;
@@ -385,8 +391,12 @@ public final class Tags {
                             visible = (known & 1) == 1;
                         } else {
                             visible = vp.hasLineOfSight(owner);
-                            sight.put(key, (now << 1) | (visible ? 1 : 0));
                             rays++;
+                            if (!visible && !s.seeThroughBlocks.isEmpty()) {
+                                visible = seesThrough(vp, owner, s.seeThroughBlocks);
+                                rays++;
+                            }
+                            sight.put(key, (now << 1) | (visible ? 1 : 0));
                         }
                         obscured = !visible;
                     }
@@ -398,6 +408,18 @@ public final class Tags {
             }
         }
         return rays;
+    }
+
+    /**
+     * Vrai si rien d'opaque ne sépare les yeux des deux joueurs : le rayon du jeu s'arrête aussi sur le verre et la barrière,
+     * celui-ci passe au travers des blocs de {@code clear}. Lancé seulement quand le premier s'est arrêté.
+     */
+    private static boolean seesThrough(Player viewer, Player owner, Set<Material> clear) {
+        Location from = viewer.getEyeLocation();
+        Vector way = owner.getEyeLocation().toVector().subtract(from.toVector());
+        double length = way.length();
+        return length < 1.0E-3 || viewer.getWorld().rayTraceBlocks(from, way, length, FluidCollisionMode.NEVER, true,
+                block -> !clear.contains(block.getType())) == null;
     }
 
     private static long pair(int a, int b) {

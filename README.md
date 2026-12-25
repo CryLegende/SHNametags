@@ -25,7 +25,7 @@ Utilisé sur : **Opale · Lobby**.
 - **Invisible, spectateur ou mort** : pas de pseudo (potion, effet donné par une région, réapparition protégée), y compris pour un joueur qui arrive déjà invisible ou que l'on commence à voir pendant son invisibilité ; il revient dès la fin de l'invisibilité.
 - **Joueur caché** (vanish) : seuls ceux qui le voient voient aussi son pseudo.
 - **Accroupi** : texte atténué, jamais vu à travers les murs ; la posture accroupie est envoyée aux autres dès la touche (jamais en vol, en élytres, à la nage, sur une monture ni sous un plafond trop bas pour se relever).
-- **Murs** : `DIMMED` atténue le pseudo derrière un mur (un rayon par paire de joueurs toutes les `check-interval` ticks, jusqu'à `max-distance`) ; dans les mondes de `hidden-worlds`, les blocs le cachent.
+- **Murs** : `DIMMED` atténue le pseudo derrière un mur (un rayon par paire de joueurs toutes les `check-interval` ticks, jusqu'à `max-distance`) ; un bloc au travers duquel on voit (`see-through-blocks` : verres, vitres, barrière, barreaux, glace…) n'est pas un mur ; dans les mondes de `hidden-worlds`, les blocs le cachent.
 - **Son propre pseudo** (vue à la troisième personne) : choix de chaque joueur, gardé sur lui (`/shnametags showown`, par exemple depuis un menu de réglages). Il revient tout seul après une mort ou un changement de monde, même quand un plugin en retire l'écran de chargement.
 - **Clients 1.19.4 à 1.20.1** : leur jeu assoit plus bas ce qui est monté sur un joueur ; le pseudo y est relevé d'autant, à la même hauteur au-dessus de la tête que sur les clients récents.
 
@@ -42,7 +42,7 @@ SHNametags n'envoie aucune équipe : le pseudo vanilla au-dessus de la tête est
 - Un client ne reçoit que les entrées qui ont changé pour lui, rien quand le texte est le même. De loin, le texte animé devient immobile (`refresh.animation-lod`).
 - **Un envoi par joueur et par tick.** Les mises à jour du fil principal pour un même joueur (tous pseudos confondus) partent ensemble à la fin du tick ; la touche d'accroupissement et les paquets du serveur partent tout de suite.
 - **Petites connexions** : plafond d'octets de texte par joueur et par seconde (`network.max-bytes-per-second`). Au-delà, une animation saute des images chez ce joueur seulement ; le dernier texte part toujours.
-- Les murs sont regardés sur le fil principal (jamais pendant le passage des mondes), un rayon par paire de joueurs, `max-rays-per-tick` au plus par tick : dans une foule, chacun attend son tour, le plus en retard d'abord.
+- Les murs sont regardés sur le fil principal (jamais pendant le passage des mondes), un rayon par paire de joueurs, un second au travers des blocs transparents quand un bloc arrête le premier, `max-rays-per-tick` au plus par tick : dans une foule, chacun attend son tour, le plus en retard d'abord.
 
 Mesures sur un serveur d'essai, 30 joueurs serrés dont 10 au pseudo en dégradé animé, chez un joueur qui les voit tous (compression du proxy refaite paquet par paquet comme Velocity) :
 
@@ -54,7 +54,7 @@ Mesures sur un serveur d'essai, 30 joueurs serrés dont 10 au pseudo en dégrad�
 | Processeur du serveur d'essai (110 ms/s sans pseudos) | 227 ms/s |
 | Temps d'un passage de joueur (fil principal) | 9,5 µs |
 
-Un titre fixe en dégradé au-dessus de chaque pseudo n'ajoute rien une fois affiché. Un pseudo animé envoie 10 images par seconde ; un pseudo à deux affichages qui s'accroupit met à jour ses deux affichages. À 200 joueurs, les passages coûtent environ 1 ms par tick au fil principal, et les murs 0,8 ms au plus (1 000 rayons de 0,8 µs), même tous réunis au même endroit.
+Un titre fixe en dégradé au-dessus de chaque pseudo n'ajoute rien une fois affiché. Un pseudo animé envoie 10 images par seconde ; un pseudo à deux affichages qui s'accroupit met à jour ses deux affichages. À 200 joueurs, les passages coûtent environ 1 ms par tick au fil principal, et les murs 1 à 2 ms au plus (1 000 rayons de 1,1 µs à découvert, 2,1 µs quand un bloc sépare les joueurs), même tous réunis au même endroit.
 
 ## Dépendances
 
