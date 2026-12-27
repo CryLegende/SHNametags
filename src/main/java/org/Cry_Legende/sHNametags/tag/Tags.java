@@ -461,17 +461,7 @@ public final class Tags {
                     gone = tag.viewers.remove(v.id);
                 }
                 if (gone != null) {
-                    gone.link.run(() -> {
-                        int[] ids;
-                        synchronized (tag) {
-                            ids = tag.spawned(gone);
-                            gone.main.reset();
-                            gone.extra.reset();
-                        }
-                        if (ids.length > 0) {
-                            Packets.send(gone.link.user, false, Packets.destroy(ids));
-                        }
-                    });
+                    tag.drop(gone);
                 }
             }
         }

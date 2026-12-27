@@ -10,6 +10,7 @@ import org.Cry_Legende.sHNametags.config.Settings;
 import org.Cry_Legende.sHNametags.text.Format;
 import org.Cry_Legende.sHNametags.text.Line;
 import org.Cry_Legende.sHNametags.text.Wire;
+import org.Cry_Legende.socle.Porteur;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
@@ -41,6 +42,8 @@ import java.util.concurrent.ConcurrentHashMap;
  *   affichage.</li>
  *   <li>Deux identifiants d'entité par porteur, gardés jusqu'à sa déconnexion : un nouvel envoi remplace toujours
  *   l'ancien chez le client.</li>
+ *   <li>Un affichage naît toujours là où le porteur est à cet instant : né dans un endroit que le client n'a pas chargé, il n'en
+ *   bougerait plus jamais (voir {@link Porteur}).</li>
  * </ul>
  */
 public final class Nametag {
@@ -222,10 +225,16 @@ public final class Nametag {
         Compiled compiled = tags.compiled();
         Settings s = compiled.settings();
         Location l = player.getLocation(here);
+        boolean jumped = l.getWorld() != world || Porteur.loin(l.getX() - x, l.getZ() - z);
         x = l.getX();
         y = l.getY();
         z = l.getZ();
         world = l.getWorld();
+        if (jumped) {
+            // Téléportation, réapparition, autre monde : son propre pseudo a pu rester là-bas dans son jeu, il renaît ici
+            drop(selfView);
+            sync(selfView);
+        }
         int id = player.getEntityId();
         if (id != entityId) {
             tags.rekey(this, entityId, id);
@@ -936,7 +945,9 @@ public final class Nametag {
         d.seeThrough = seeThrough;
         if (!d.spawned) {
             d.spawned = true;
-            out.add(Packets.spawn(id, uuid, x, y + 1.8 * sc + translation, z));
+            // Sa place de l'instant : celle du dernier passage est encore l'ancienne quand il vient d'être téléporté
+            Location at = player.getLocation();
+            out.add(Packets.spawn(id, uuid, at.getX(), at.getY() + 1.8 * sc + translation, at.getZ()));
             out.add(Packets.metadata(id, data));
         } else if (!data.isEmpty()) {
             out.add(Packets.metadata(id, data));
@@ -957,6 +968,25 @@ public final class Nametag {
     /** Nos identifiants à détruire avec le porteur (le second s'il a déjà existé). */
     int[] ids() {
         return extraEver ? new int[]{displayId, extraId} : new int[]{displayId};
+    }
+
+    /** Retire nos affichages de chez ce joueur, dans son fil réseau ; rien si un envoi plus récent les y a déjà remplacés. */
+    void drop(Viewer v) {
+        v.link.run(() -> {
+            int[] ids;
+            synchronized (this) {
+                Viewer latest = viewers.get(v.id);
+                if (latest != null && latest != v && latest.main.spawned) {
+                    return;
+                }
+                ids = spawned(v);
+                v.main.reset();
+                v.extra.reset();
+            }
+            if (ids.length > 0) {
+                Packets.send(v.link.user, false, Packets.destroy(ids));
+            }
+        });
     }
 
     /** Retire les affichages chez tout le monde (départ du porteur, arrêt du plugin). */

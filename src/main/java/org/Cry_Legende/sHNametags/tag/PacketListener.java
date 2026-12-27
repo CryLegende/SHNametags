@@ -16,6 +16,7 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerRe
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSetPassengers;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnEntity;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUpdateAttributes;
+import org.Cry_Legende.socle.Porteur;
 
 import java.util.Arrays;
 import java.util.UUID;
@@ -23,7 +24,8 @@ import java.util.UUID;
 /**
  * Suit ce que chaque client a du porteur, d'après les paquets qui partent vers lui (fil réseau du joueur) :
  * <ul>
- *   <li>apparition du porteur : le pseudo est envoyé et monté juste derrière, dans le même lot ;</li>
+ *   <li>apparition du porteur : le pseudo est envoyé et monté juste derrière, dans le même lot, et le porteur apparaît là où il
+ *   est vraiment ({@link Porteur}) ;</li>
  *   <li>destruction du porteur : ses affichages sont ajoutés au même paquet (aucun ne peut rester seul) ;</li>
  *   <li>liste des passagers du porteur : nos affichages y sont remis à la fin (un autre plugin qui y met les siens, un
  *   joueur assis sur la tête), la liste sans eux est gardée pour nos propres envois ;</li>
@@ -61,6 +63,7 @@ public final class PacketListener extends PacketListenerAbstract {
             WrapperPlayServerSpawnEntity p = new WrapperPlayServerSpawnEntity(event);
             Nametag tag = tags.byEntity(p.getEntityId());
             if (tag != null && !tag.ownerId.equals(viewer)) {
+                Porteur.placer(event, p, tag.player.getLocation());
                 event.getTasksAfterSend().add(() -> tags.spawned(tag, viewer, user));
             }
         } else if (type == PacketType.Play.Server.DESTROY_ENTITIES) {
