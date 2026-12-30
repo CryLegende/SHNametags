@@ -26,6 +26,7 @@ Utilisé sur : **Opale · Lobby**.
 - **Joueur caché** (vanish) : seuls ceux qui le voient voient aussi son pseudo.
 - **Accroupi** : texte atténué, jamais vu à travers les murs ; la posture accroupie est envoyée aux autres dès la touche (jamais en vol, en élytres, à la nage, sur une monture ni sous un plafond trop bas pour se relever).
 - **Murs** : `DIMMED` atténue le pseudo derrière un mur (un rayon par paire de joueurs toutes les `check-interval` ticks, jusqu'à `max-distance`) ; un bloc au travers duquel on voit (`see-through-blocks` : verres, vitres, barrière, barreaux, glace…) n'est pas un mur ; dans les mondes de `hidden-worlds`, les blocs le cachent.
+- **Pseudo simple** pour un joueur qui a réduit ses effets visuels (`/shnametags simple on <joueur>`) : texte fixe et sans ombre, lignes choisies retirées, rien au-delà de 24 blocs ni derrière un mur (section `simple` de `config.yml`). Dans une foule, les textes au-dessus des têtes sont ce qui ralentit le plus un petit ordinateur.
 - **Son propre pseudo** (vue à la troisième personne) : choix de chaque joueur, gardé sur lui (`/shnametags showown`, par exemple depuis un menu de réglages). Il revient tout seul après une mort ou un changement de monde, même quand un plugin en retire l'écran de chargement.
 - **Clients 1.19.4 à 1.20.1** : leur jeu assoit plus bas ce qui est monté sur un joueur ; le pseudo y est relevé d'autant, à la même hauteur au-dessus de la tête que sur les clients récents.
 
@@ -67,6 +68,7 @@ Un titre fixe en dégradé au-dessus de chaque pseudo n'ajoute rien une fois aff
 |---|---|---|---|
 | `/shnametags reload` | — | Relit `config.yml` et `messages.yml`. Un fichier illisible ne change rien : le message donne le fichier et l'erreur. | `shnametags.admin.reload` |
 | `/shnametags showown <joueur> <true\|false>` | — | Le joueur voit son propre pseudo ou non (choix gardé sur lui). Depuis la console, rien n'est répondu (menus). | `shnametags.admin.showown` |
+| `/shnametags simple <on\|off> <joueur>` | — | Le joueur voit des pseudos simples ou complets (choix gardé sur lui). | `shnametags.admin.simple` |
 | `/shnametags debug [joueur]` | — | Coût du plugin depuis la lecture précédente (µs par passage, paquets et octets de texte par seconde, textes retenus par le plafond) ; avec un joueur : groupe, état, lignes et leur poids en octets, joueurs qui voient son pseudo. | `shnametags.admin.debug` |
 
 `/shnametags` marche aussi depuis la console. Sans argument, il rappelle les sous-commandes que l'on a le droit d'utiliser.
@@ -78,6 +80,7 @@ Un titre fixe en dégradé au-dessus de chaque pseudo n'ajoute rien une fois aff
 | `shnametags.admin` | Toute l'administration (parent des trois suivantes). | `op` |
 | `shnametags.admin.reload` | `/shnametags reload`. | `op` |
 | `shnametags.admin.showown` | `/shnametags showown`. | `op` |
+| `shnametags.admin.simple` | `/shnametags simple`. | `op` |
 | `shnametags.admin.debug` | `/shnametags debug`. | `op` |
 
 Le groupe d'un joueur se choisit par les permissions écrites dans `groups.<groupe>.permission` (le premier groupe de la liste dont il a la permission ; aucun : le dernier). Elles ne sont pas déclarées par le plugin : un op les a toutes.

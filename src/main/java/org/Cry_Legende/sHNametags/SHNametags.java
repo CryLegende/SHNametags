@@ -47,7 +47,7 @@ public final class SHNametags extends JavaPlugin implements Listener, TabExecuto
 
     private static final String[] CONTENTS = {"groups", "replacements", "refresh.placeholder-intervals",
             "refresh.animation-lod.still-placeholders"};
-    private static final List<String> SUBCOMMANDS = List.of("reload", "showown", "debug");
+    private static final List<String> SUBCOMMANDS = List.of("reload", "showown", "simple", "debug");
 
     private volatile Messages messages;
     private Tags tags;
@@ -102,6 +102,7 @@ public final class SHNametags extends JavaPlugin implements Listener, TabExecuto
         mainTask = getServer().getScheduler().runTaskTimer(this, tags::mainTick, 1L, 1L);
         for (Player p : getServer().getOnlinePlayers()) {
             tags.join(p, preferences.showOwn(p, settings.showOwnDefault));
+            tags.simple(p.getUniqueId(), preferences.simple(p));
         }
         getLogger().info(settings.groups.size() + " groupe(s), " + getServer().getOnlinePlayers().size() + " joueur(s) en ligne");
     }
@@ -152,6 +153,7 @@ public final class SHNametags extends JavaPlugin implements Listener, TabExecuto
     public void onJoin(PlayerJoinEvent event) {
         Player p = event.getPlayer();
         tags.join(p, preferences.showOwn(p, tags.settings().showOwnDefault));
+        tags.simple(p.getUniqueId(), preferences.simple(p));
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -228,6 +230,7 @@ public final class SHNametags extends JavaPlugin implements Listener, TabExecuto
         switch (sub) {
             case "reload" -> reload(sender);
             case "showown" -> showOwn(sender, args);
+            case "simple" -> simple(sender, args);
             default -> debug(sender, args);
         }
         return true;
@@ -285,6 +288,25 @@ public final class SHNametags extends JavaPlugin implements Listener, TabExecuto
         }
     }
 
+    /** /shnametags simple &lt;on|off&gt; &lt;joueur&gt; : pseudos simples pour lui, gardé sur lui ; rien ne lui est écrit. */
+    private void simple(CommandSender sender, String[] args) {
+        String state = args.length < 3 ? "" : args[1].toLowerCase(Locale.ROOT);
+        if (!state.equals("on") && !state.equals("off")) {
+            messages.send(sender, "simple-usage");
+            return;
+        }
+        Player target = Bukkit.getPlayerExact(args[2]);
+        if (target == null) {
+            messages.send(sender, "player-not-found", "joueur", args[2]);
+            return;
+        }
+        preferences.simple(target, state.equals("on"));
+        tags.simple(target.getUniqueId(), state.equals("on"));
+        if (sender instanceof Player) {
+            messages.send(sender, "simple-" + state, "joueur", target.getName());
+        }
+    }
+
     private void debug(CommandSender sender, String[] args) {
         Tags.Stats.Window w = tags.stats().take();
         double seconds = Math.max(0.05, w.seconds());
@@ -312,7 +334,8 @@ public final class SHNametags extends JavaPlugin implements Listener, TabExecuto
         List<String> names = new ArrayList<>();
         for (Nametag.Debug.Seen v : d.viewers()) {
             names.add(messages.text("debug-viewer", "joueur", v.name(),
-                    "details", (v.far() ? messages.text("debug-far") : "") + (v.obscured() ? messages.text("debug-obscured") : "")));
+                    "details", (v.far() ? messages.text("debug-far") : "") + (v.obscured() ? messages.text("debug-obscured") : "")
+                            + (v.simple() ? messages.text("debug-simple") : "")));
         }
         messages.send(sender, "debug-viewers", "nombre", String.valueOf(names.size()),
                 "joueurs", names.isEmpty() ? messages.text("debug-none") : String.join("&7, ", names));
@@ -332,6 +355,13 @@ public final class SHNametags extends JavaPlugin implements Listener, TabExecuto
             for (Player p : getServer().getOnlinePlayers()) {
                 if (p.getName().toLowerCase(Locale.ROOT).startsWith(args[1].toLowerCase(Locale.ROOT))) {
                     out.add(p.getName());
+                }
+            }
+        } else if (args[0].equalsIgnoreCase("simple") && args.length <= 3 && sender.hasPermission("shnametags.admin.simple")) {
+            List<String> choices = args.length == 2 ? List.of("on", "off") : getServer().getOnlinePlayers().stream().map(Player::getName).toList();
+            for (String s : choices) {
+                if (s.toLowerCase(Locale.ROOT).startsWith(args[args.length - 1].toLowerCase(Locale.ROOT))) {
+                    out.add(s);
                 }
             }
         } else if (args.length == 3 && args[0].equalsIgnoreCase("showown") && sender.hasPermission("shnametags.admin.showown")) {

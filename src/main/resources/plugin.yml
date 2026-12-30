@@ -11,9 +11,9 @@ softdepend: [PlaceholderAPI, WorldGuard, ViaVersion]
 
 commands:
   shnametags:
-    description: Administration de SHNametags (reload, showown, debug).
-    usage: /shnametags <reload|showown|debug>
-    permission: shnametags.admin.reload;shnametags.admin.showown;shnametags.admin.debug
+    description: Administration de SHNametags (reload, showown, simple, debug).
+    usage: /shnametags <reload|showown|simple|debug>
+    permission: shnametags.admin.reload;shnametags.admin.showown;shnametags.admin.simple;shnametags.admin.debug
 
 permissions:
   shnametags.admin:
@@ -22,12 +22,16 @@ permissions:
     children:
       shnametags.admin.reload: true
       shnametags.admin.showown: true
+      shnametags.admin.simple: true
       shnametags.admin.debug: true
   shnametags.admin.reload:
     description: Relire config.yml et messages.yml (/shnametags reload).
     default: op
   shnametags.admin.showown:
     description: Choisir si un joueur voit son propre pseudo (/shnametags showown <joueur> <true|false>).
+    default: op
+  shnametags.admin.simple:
+    description: Choisir si un joueur voit des pseudos simples (/shnametags simple <on|off> <joueur>).
     default: op
   shnametags.admin.debug:
     description: Coût du plugin, état du pseudo d'un joueur et joueurs qui le voient (/shnametags debug [joueur]).

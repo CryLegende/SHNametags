@@ -26,6 +26,8 @@ final class Link {
     volatile User user;
     /** Blocs à ajouter à la hauteur des pseudos chez ce client ({@link Tags#seat}). */
     final float seat;
+    /** Ce joueur a réduit ses effets visuels : pseudos simples, fixes, et seulement de près. */
+    volatile boolean simple;
     private final Tags tags;
     private final ConcurrentLinkedQueue<Viewer> queue = new ConcurrentLinkedQueue<>();
     private final AtomicBoolean scheduled = new AtomicBoolean();

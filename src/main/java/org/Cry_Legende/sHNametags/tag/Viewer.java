@@ -24,6 +24,8 @@ final class Viewer {
 
     /** Vu de loin : texte immobile (choisi par le passage du porteur). */
     volatile boolean far;
+    /** Effets réduits ({@link Link#simple}) et trop loin : il ne reçoit rien. */
+    volatile boolean cut;
     /** Un mur entre lui et le porteur (passage des murs, fil principal). */
     volatile boolean obscured;
 
@@ -49,6 +51,7 @@ final class Viewer {
         Wire.Text text;
         byte opacity;
         boolean seeThrough;
+        boolean shadow;
         float scale;
         float translation;
         int render = -1;

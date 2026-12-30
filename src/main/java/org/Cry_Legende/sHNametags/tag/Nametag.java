@@ -118,6 +118,11 @@ public final class Nametag {
         }
     }
 
+    /** Ce que reçoit un joueur : tout, le texte immobile (de loin), ou le pseudo simple (effets visuels réduits). */
+    private enum Kind { FULL, STILL, SIMPLE }
+
+    private static final Line.Token FIGHTING = new Line.Token("%shnametags_zone_combat%", "%shnametags_zone_combat%");
+
     final Tags tags;
     final UUID ownerId;
     final String ownerName;
@@ -167,6 +172,8 @@ public final class Nametag {
     // Textes envoyés (still null : identique à layout)
     volatile Layout layout = Layout.EMPTY;
     volatile Layout still;
+    /** Pour les joueurs qui ont réduit leurs effets visuels (null : aucun ne le voit). */
+    volatile Layout simple;
     volatile String group = "";
 
     // Fil du porteur seulement
@@ -183,6 +190,7 @@ public final class Nametag {
     private final Location there = new Location(null, 0, 0, 0);
     private List<Built> lastNear = List.of();
     private List<Built> lastFar = List.of();
+    private List<Built> lastSimple = List.of();
     private long lastMoving;
     private boolean split;
     private Compiled.Group chosen;
@@ -306,16 +314,24 @@ public final class Nametag {
         if (now < nextText) {
             return;
         }
-        boolean anyNear = selfWanted();
+        boolean anySimple = selfWanted() && selfView.link.simple;
+        boolean anyNear = selfWanted() && !anySimple;
         boolean anyFar = false;
         boolean lodChanged = false;
-        double nearest = anyNear ? 0 : Double.MAX_VALUE;
+        double nearest = anyNear || anySimple ? 0 : Double.MAX_VALUE;
         for (Viewer v : viewers.values()) {
             if (v.self) {
                 continue;
             }
             double d = distance(v, there);
             nearest = Math.min(nearest, d);
+            if (v.link.simple) {
+                boolean cut = v.cut ? d > s.simpleDistance - s.lodHysteresis : d > s.simpleDistance;
+                lodChanged |= cut != v.cut;
+                v.cut = cut;
+                anySimple |= !cut;
+                continue;
+            }
             boolean far = s.lodEnabled && (v.far ? d > s.lodDistance - s.lodHysteresis : d > s.lodDistance);
             if (far != v.far) {
                 v.far = far;
@@ -337,15 +353,18 @@ public final class Nametag {
         Compiled.Group g = chosen;
         Layout newLayout = layout;
         Layout newStill = still;
+        Layout newSimple = simple;
         if (g == null) {
             newLayout = Layout.EMPTY;
             newStill = null;
+            newSimple = null;
             lastNear = List.of();
             lastFar = List.of();
+            lastSimple = List.of();
         } else {
             boolean nearChanged = false;
             if (anyNear || lastNear.isEmpty()) {
-                List<Built> lines = build(g, s, now, false);
+                List<Built> lines = build(g, s, now, Kind.FULL);
                 watch(lines, now);
                 if (!sameLines(lines, lastNear)) {
                     lastNear = lines;
@@ -367,18 +386,29 @@ public final class Nametag {
                 newStill = null;
                 lastFar = List.of();
             } else if (anyFar) {
-                List<Built> lines = build(g, s, now, true);
+                List<Built> lines = build(g, s, now, Kind.STILL);
                 if (!sameLines(lines, lastFar) || partitionChanged || still == null) {
                     lastFar = lines;
                     newStill = layout(lines, moving);
                 }
             }
+            if (!anySimple) {
+                newSimple = null;
+                lastSimple = List.of();
+            } else {
+                List<Built> lines = build(g, s, now, Kind.SIMPLE);
+                if (newSimple == null || !sameLines(lines, lastSimple)) {
+                    lastSimple = lines;
+                    newSimple = new Layout(text(rows(lines, -1L)), 0, null, 0);
+                }
+            }
         }
         group = g == null ? "" : g.name();
-        if (newLayout != layout || newStill != still || lodChanged || stateChanged) {
+        if (newLayout != layout || newStill != still || newSimple != simple || lodChanged || stateChanged) {
             synchronized (this) {
                 layout = newLayout;
                 still = newStill;
+                simple = newSimple;
                 if (newLayout.extra() != null || (newStill != null && newStill.extra() != null)) {
                     extraEver = true;
                 }
@@ -528,8 +558,9 @@ public final class Nametag {
     }
 
     /** Lignes à afficher, de haut en bas : blocs du dernier au premier, lignes de chaque bloc dans l'ordre. */
-    private List<Built> build(Compiled.Group g, Settings s, long now, boolean stillVersion) {
+    private List<Built> build(Compiled.Group g, Settings s, long now, Kind kind) {
         List<Built> out = new ArrayList<>();
+        boolean fighting = kind == Kind.SIMPLE && "oui".equals(read(FIGHTING, s, now).compared());
         List<Compiled.Block> blocks = g.blocks();
         for (int b = blocks.size() - 1; b >= 0; b--) {
             Compiled.Block block = blocks.get(b);
@@ -539,8 +570,8 @@ public final class Nametag {
                     continue;
                 }
             }
-            for (Line line : block.lines()) {
-                Line used = stillVersion && line.still() != null ? line.still() : line;
+            for (Line line : kind != Kind.SIMPLE ? block.lines() : fighting ? block.simpleCombat() : block.simple()) {
+                Line used = kind != Kind.FULL && line.still() != null ? line.still() : line;
                 Component c = render(used, s, now);
                 if (blank.size() > 256) {
                     blank.clear();
@@ -618,6 +649,8 @@ public final class Nametag {
             wire.clear();
             lastNear = List.of();
             lastFar = List.of();
+            lastSimple = List.of();
+            simple = null;
             lastMoving = 0;
             split = false;
             chosen = null;
@@ -802,7 +835,8 @@ public final class Nametag {
                 return false;
             }
             Link link = v.link;
-            boolean want = !removed && !hidden && (!v.self || (showOwn && cameraSelf));
+            boolean want = !removed && !hidden && (!v.self || (showOwn && cameraSelf))
+                    && (v.self || !link.simple || !v.cut && !v.obscured);
             if (!want) {
                 int[] ids = spawned(v);
                 if (ids.length == 0) {
@@ -836,11 +870,15 @@ public final class Nametag {
     private PacketWrapper<?>[] changes(Viewer v, Link link) {
         Compiled compiled = tags.compiled();
         Settings s = compiled.settings();
-        Layout l = v.far && still != null ? still : layout;
+        Layout l = link.simple && simple != null ? simple : v.far && still != null ? still : layout;
+        boolean shadow = link.simple ? s.simpleShadow : s.shadow;
         byte opacity;
         boolean seeThrough;
         if (shift) {
             opacity = s.sneakOpacity;
+            seeThrough = false;
+        } else if (link.simple) {
+            opacity = -1;
             seeThrough = false;
         } else if (s.walls == Settings.Walls.VISIBLE) {
             opacity = -1;
@@ -875,10 +913,10 @@ public final class Nametag {
             }
         }
         List<PacketWrapper<?>> out = new ArrayList<>(5);
-        display(v.main, displayId, displayUuid, l.main(), ty + l.mainShift() * LINE * sc, opacity, seeThrough, sc, s,
+        display(v.main, displayId, displayUuid, l.main(), ty + l.mainShift() * LINE * sc, opacity, seeThrough, shadow, sc, s,
                 render, hold, out);
         if (l.extra() != null) {
-            display(v.extra, extraId, extraUuid, l.extra(), ty + l.extraShift() * LINE * sc, opacity, seeThrough, sc,
+            display(v.extra, extraId, extraUuid, l.extra(), ty + l.extraShift() * LINE * sc, opacity, seeThrough, shadow, sc,
                     s, render, hold, out);
         } else if (v.extra.spawned) {
             v.extra.reset();
@@ -911,7 +949,7 @@ public final class Nametag {
      * la hauteur et la taille attendent le créneau suivant (plafond d'octets), l'opacité part quand même.
      */
     private void display(Viewer.Sent d, int id, UUID uuid, Wire.Text text, float translation, byte opacity,
-                         boolean seeThrough, float sc, Settings s, int render, boolean hold, List<PacketWrapper<?>> out) {
+                         boolean seeThrough, boolean shadow, float sc, Settings s, int render, boolean hold, List<PacketWrapper<?>> out) {
         boolean full = !d.spawned || d.render != render;
         List<EntityData<?>> data = new ArrayList<>(9);
         if (full || !hold) {
@@ -938,9 +976,10 @@ public final class Nametag {
         if (full || opacity != d.opacity) {
             data.add(Packets.opacity(opacity));
         }
-        if (full || seeThrough != d.seeThrough) {
-            data.add(Packets.style(s.shadow, seeThrough));
+        if (full || seeThrough != d.seeThrough || shadow != d.shadow) {
+            data.add(Packets.style(shadow, seeThrough));
         }
+        d.shadow = shadow;
         d.opacity = opacity;
         d.seeThrough = seeThrough;
         if (!d.spawned) {
@@ -1008,7 +1047,7 @@ public final class Nametag {
     /** État pour /shnametags debug. */
     public record Debug(String group, boolean hidden, boolean shift, float scale, boolean showOwn, String lines,
                         List<Seen> viewers, long ticksSinceRefresh, String thread, int mainBytes, int extraBytes) {
-        public record Seen(String name, boolean far, boolean obscured) {
+        public record Seen(String name, boolean far, boolean obscured, boolean simple) {
         }
     }
 
@@ -1016,7 +1055,7 @@ public final class Nametag {
         List<Debug.Seen> seen = new ArrayList<>();
         for (Viewer v : viewers.values()) {
             if (!v.self) {
-                seen.add(new Debug.Seen(v.player.getName(), v.far, v.obscured));
+                seen.add(new Debug.Seen(v.player.getName(), v.link.simple ? v.cut : v.far, v.obscured, v.link.simple));
             }
         }
         Layout l = layout;

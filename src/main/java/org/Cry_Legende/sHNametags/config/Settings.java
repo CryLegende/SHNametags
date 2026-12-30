@@ -85,6 +85,14 @@ public final class Settings {
     /** Placeholder animé (texte exact) → son équivalent immobile. */
     public Map<String, String> still = Map.of();
 
+    /** Pseudo simple (joueur qui a réduit ses effets visuels) : distance au-delà de laquelle il n'en voit plus, en blocs. */
+    public double simpleDistance = 24;
+    public boolean simpleShadow = false;
+    /** Lignes qu'il ne reçoit pas : celles qui contiennent un de ces textes. */
+    public List<String> simpleHidden = List.of();
+    /** Parmi elles, celles qui reviennent quand le porteur est dans une zone de combat. */
+    public List<String> simpleCombat = List.of();
+
     /** Octets de texte par seconde vers un même joueur (0 : sans plafond). */
     public int maxBytesPerSecond = 48000;
     /** Poids minimal des lignes fixes pour un second affichage (0 : jamais). */
@@ -156,6 +164,11 @@ public final class Settings {
             }
         }
         s.still = Map.copyOf(still);
+
+        s.simpleDistance = Math.max(0, c.getDouble("simple.distance", s.simpleDistance));
+        s.simpleShadow = c.getBoolean("simple.shadow", s.simpleShadow);
+        s.simpleHidden = c.getStringList("simple.hidden-lines").stream().filter(t -> !t.isBlank()).toList();
+        s.simpleCombat = c.getStringList("simple.combat-lines").stream().filter(t -> !t.isBlank()).toList();
 
         s.maxBytesPerSecond = Math.max(0, c.getInt("network.max-bytes-per-second", s.maxBytesPerSecond));
         s.splitMinBytes = Math.max(0, c.getInt("network.split-min-bytes", s.splitMinBytes));

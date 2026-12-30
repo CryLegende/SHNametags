@@ -27,6 +27,7 @@ final class Preferences {
 
     private final Plugin plugin;
     private final NamespacedKey key;
+    private final NamespacedKey simpleKey;
     private final Path list;
     private final Logger log;
     private final Set<UUID> pending = ConcurrentHashMap.newKeySet();
@@ -34,6 +35,7 @@ final class Preferences {
     Preferences(Plugin plugin) {
         this.plugin = plugin;
         this.key = new NamespacedKey(plugin, "show_own");
+        this.simpleKey = new NamespacedKey(plugin, "simple");
         this.list = plugin.getDataFolder().toPath().resolve("reprise").resolve("show-own-false.txt");
         this.log = plugin.getLogger();
         if (Files.isRegularFile(list)) {
@@ -76,6 +78,19 @@ final class Preferences {
             plugin.getServer().getScheduler().runTaskAsynchronously(plugin, this::save);
         }
         return own == null ? fallback : own;
+    }
+
+    /** Pseudos simples : gardé sur le joueur, absent = pseudos complets. */
+    boolean simple(Player player) {
+        return player.getPersistentDataContainer().has(simpleKey);
+    }
+
+    void simple(Player player, boolean simple) {
+        if (simple) {
+            player.getPersistentDataContainer().set(simpleKey, PersistentDataType.BOOLEAN, true);
+        } else {
+            player.getPersistentDataContainer().remove(simpleKey);
+        }
     }
 
     void set(Player player, boolean show) {

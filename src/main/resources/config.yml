@@ -10,12 +10,13 @@
 #   /shnametags reload                          relit config.yml et messages.yml ; un fichier illisible ne change rien
 #   /shnametags showown <joueur> <true|false>   le joueur voit son propre pseudo ou non (préférence gardée sur lui) ;
 #                                               depuis la console, rien n'est répondu (menus)
+#   /shnametags simple <on|off> <joueur>       ce joueur voit des pseudos simples (section simple) ou complets ; gardé sur lui
 #   /shnametags debug [joueur]                  coût du plugin depuis la lecture précédente ; avec un joueur : groupe,
 #                                               lignes, état de son pseudo et joueurs qui le voient
 #
 # Permissions :
 #   shnametags.admin                            toute l'administration (op), parent des trois suivantes
-#   shnametags.admin.reload | .showown | .debug une sous-commande chacune (op)
+#   shnametags.admin.reload | .showown | .simple | .debug une sous-commande chacune (op)
 #   groups.<groupe>.permission                  choix du groupe : le premier groupe de la liste dont le joueur a la
 #                                               permission est le sien (vide : tout le monde). Aucun : le dernier.
 #
@@ -154,6 +155,20 @@ refresh:
     distance: 16.0
     hysteresis: 2.0
     still-placeholders: {}
+
+# Pseudo simple, pour un joueur qui a réduit ses effets visuels (/shnametags simple on <joueur>) : texte fixe, une ligne ou deux,
+# rien derrière un mur. Dans une foule, les textes au-dessus des têtes sont ce qui ralentit le plus un petit ordinateur.
+simple:
+  # Distance (blocs) au-delà de laquelle il ne voit plus de pseudo.
+  distance: 24.0
+  # Ombre des lettres : elle fait dessiner chaque lettre deux fois.
+  shadow: false
+  # Lignes qu'il ne reçoit pas : celles qui contiennent un de ces textes.
+  hidden-lines:
+  - '%player_health_rounded%'
+  # Parmi elles, celles qui reviennent quand le porteur est dans une zone de combat (section combat).
+  combat-lines:
+  - '%player_health_rounded%'
 
 network:
   # Plafond d'octets de texte envoyés chaque seconde à un même joueur, tous pseudos confondus (petites connexions).

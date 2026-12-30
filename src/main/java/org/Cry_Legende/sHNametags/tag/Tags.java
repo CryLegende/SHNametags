@@ -141,6 +141,26 @@ public final class Tags {
         }
     }
 
+    /** Pseudos simples ou complets pour ce joueur qui regarde (effets visuels réduits ou non). */
+    public void simple(UUID viewer, boolean simple) {
+        Link link = links.get(viewer);
+        if (link == null || link.simple == simple) {
+            return;
+        }
+        link.simple = simple;
+        for (Nametag t : byOwner.values()) {
+            Viewer v = t.viewers.get(viewer);
+            if (v != null) {
+                if (!simple) {
+                    v.cut = false;
+                }
+                // son texte est refait au prochain passage du porteur, puis envoyé
+                t.nextText = 0;
+                t.sync(v);
+            }
+        }
+    }
+
     public Nametag get(UUID owner) {
         return byOwner.get(owner);
     }
@@ -269,6 +289,7 @@ public final class Tags {
         if (compiled.settings().lodEnabled) {
             v.far = tag.distance(v) > compiled.settings().lodDistance;
         }
+        v.cut = v.link.simple && tag.distance(v) > compiled.settings().simpleDistance;
         synchronized (tag) {
             tag.viewers.put(viewerId, v);
         }
@@ -375,7 +396,8 @@ public final class Tags {
                 continue;
             }
             boolean obscured = false;
-            if (!skip && v.main.spawned) {
+            // un pseudo simple caché par un mur n'est plus chez lui : son mur se regarde quand même, pour le lui rendre
+            if (!skip && (v.main.spawned || v.obscured && v.link.simple)) {
                 Player vp = v.player;
                 Location at = vp.getLocation(viewerAt);
                 if (at.getWorld() == w) {
