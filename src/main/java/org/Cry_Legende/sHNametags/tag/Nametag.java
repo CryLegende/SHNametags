@@ -50,6 +50,8 @@ public final class Nametag {
 
     /** Hauteur d'une ligne d'un affichage de texte, en blocs, à la taille 1 (10 pixels de 1/40 de bloc). */
     static final float LINE = 0.25f;
+    /** Blocs par pixel de texte. */
+    private static final float PIXEL = 0.025f;
     /** Une ligne qui a changé deux fois dans cette fenêtre (ticks) bouge : elle va dans le second affichage. */
     static final long MOTION_WINDOW = 100;
 
@@ -968,6 +970,17 @@ public final class Nametag {
             if (full || text != d.text) {
                 data.add(Packets.text(text));
             }
+            // Un texte qui se penche avec le regard sort de cette boîte : sa taille n'est donnée qu'à celui qui reste droit
+            if (s.billboard <= 1) {
+                float width = roundUp(text.width() * PIXEL * sc, 1f);
+                float height = roundUp(translation + text.lines() * LINE * sc, 0.5f);
+                if (full || width != d.width || height != d.height) {
+                    data.add(Packets.width(width));
+                    data.add(Packets.height(height));
+                    d.width = width;
+                    d.height = height;
+                }
+            }
             d.text = text;
             d.scale = sc;
             d.translation = translation;
@@ -991,6 +1004,11 @@ public final class Nametag {
         } else if (!data.isEmpty()) {
             out.add(Packets.metadata(id, data));
         }
+    }
+
+    /** Arrondi au pas du dessus : un titre animé qui change un peu de longueur ne renvoie pas sa taille. */
+    static float roundUp(float value, float step) {
+        return Math.max(step, (float) Math.ceil(value / step) * step);
     }
 
     /** Nos affichages présents chez ce client (sous le verrou). */

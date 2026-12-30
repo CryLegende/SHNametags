@@ -33,10 +33,19 @@ public final class Wire {
 
     /**
      * Texte prêt à l'envoi et sa taille sur le fil, en octets. {@code nbt} : le texte déjà écrit en NBT réseau, envoyé
-     * tel quel à chaque joueur (sans le remettre en NBT pour chacun) ; null pour un texte de repli.
+     * tel quel à chaque joueur (sans le remettre en NBT pour chacun) ; null pour un texte de repli. {@code lines} et
+     * {@code width} : sa taille à l'écran, en lignes et en pixels du jeu, comptée large.
      */
-    public record Text(Component component, int bytes, byte[] nbt) {
+    public record Text(Component component, int bytes, byte[] nbt, int lines, int width) {
         public static final Text EMPTY = new Text(Component.empty(), 3, new byte[]{8, 0, 0});
+
+        Text(Component component, int bytes, byte[] nbt) {
+            this(component, bytes, nbt, 0, 0);
+        }
+
+        Text sized(int lines, int width) {
+            return new Text(component, bytes, nbt, lines, width);
+        }
     }
 
     private static final JoinConfiguration NEWLINES = JoinConfiguration.newlines();
@@ -73,9 +82,18 @@ public final class Wire {
             }
         } catch (Complex e) {
             Component c = Component.join(NEWLINES, lines).compact();
-            return new Text(c, size(c), null);
+            return new Text(c, size(c), null).sized(lines.size(), widest(lines));
         }
-        return encode(merge(runs));
+        return encode(merge(runs)).sized(lines.size(), widest(lines));
+    }
+
+    /** Largeur de la plus longue ligne, jamais trop petite : la lettre la plus large, en gras, pour chacune. */
+    private static int widest(List<Component> lines) {
+        int max = 0;
+        for (Component line : lines) {
+            max = Math.max(max, Format.plain(line).codePoints().map(c -> c < 0x80 ? 7 : 10).sum());
+        }
+        return max;
     }
 
     // ----------------------------------------------------------------------------------------------- mise à plat

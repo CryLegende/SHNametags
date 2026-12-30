@@ -107,6 +107,15 @@ final class Packets {
         return new EntityData<>(TEXT, EntityDataTypes.ADV_COMPONENT, t.component());
     }
 
+    /** Boîte de l'affichage, comptée depuis lui vers le haut : hors de l'écran, le jeu ne le dessine plus. Sans elle, toujours. */
+    static EntityData<Float> width(float w) {
+        return new EntityData<>(Numeros.LARGEUR, EntityDataTypes.FLOAT, w);
+    }
+
+    static EntityData<Float> height(float h) {
+        return new EntityData<>(Numeros.HAUTEUR, EntityDataTypes.FLOAT, h);
+    }
+
     static EntityData<Integer> lineWidth(int w) {
         return new EntityData<>(LINE_WIDTH, EntityDataTypes.INT, w);
     }

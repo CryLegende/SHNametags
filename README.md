@@ -26,7 +26,8 @@ Utilisé sur : **Opale · Lobby**.
 - **Joueur caché** (vanish) : seuls ceux qui le voient voient aussi son pseudo.
 - **Accroupi** : texte atténué, jamais vu à travers les murs ; la posture accroupie est envoyée aux autres dès la touche (jamais en vol, en élytres, à la nage, sur une monture ni sous un plafond trop bas pour se relever).
 - **Murs** : `DIMMED` atténue le pseudo derrière un mur (un rayon par paire de joueurs toutes les `check-interval` ticks, jusqu'à `max-distance`) ; un bloc au travers duquel on voit (`see-through-blocks` : verres, vitres, barrière, barreaux, glace…) n'est pas un mur ; dans les mondes de `hidden-worlds`, les blocs le cachent.
-- **Pseudo simple** pour un joueur qui a réduit ses effets visuels (`/shnametags simple on <joueur>`) : texte fixe et sans ombre, lignes choisies retirées, rien au-delà de 24 blocs ni derrière un mur (section `simple` de `config.yml`). Dans une foule, les textes au-dessus des têtes sont ce qui ralentit le plus un petit ordinateur.
+- **Rien n'est dessiné hors de l'écran** : chaque pseudo donne sa taille au jeu, qui saute ceux qui sont derrière le joueur.
+- **Pseudo simple** pour un joueur qui a réduit ses effets visuels (`/shnametags simple on <joueur>`) : texte fixe et sans ombre, lignes choisies retirées, rien au-delà de 24 blocs ni derrière un mur (section `simple` de `config.yml`).
 - **Son propre pseudo** (vue à la troisième personne) : choix de chaque joueur, gardé sur lui (`/shnametags showown`, par exemple depuis un menu de réglages). Il revient tout seul après une mort ou un changement de monde, même quand un plugin en retire l'écran de chargement.
 - **Clients 1.19.4 à 1.20.1** : leur jeu assoit plus bas ce qui est monté sur un joueur ; le pseudo y est relevé d'autant, à la même hauteur au-dessus de la tête que sur les clients récents.
 

@@ -292,4 +292,13 @@ class WireTest {
             same(lines);
         }
     }
+
+    /** La taille à l'écran compte toutes les lignes et la plus longue, jamais trop petite. */
+    @org.junit.jupiter.api.Test
+    void tailleDUnTexte() {
+        Wire.Text t = Wire.join(java.util.List.of(net.kyori.adventure.text.Component.text("ab"), net.kyori.adventure.text.Component.empty(),
+                net.kyori.adventure.text.Component.text("20 ").append(net.kyori.adventure.text.Component.text("❤"))));
+        org.junit.jupiter.api.Assertions.assertEquals(3, t.lines());
+        org.junit.jupiter.api.Assertions.assertEquals(31, t.width());
+    }
 }

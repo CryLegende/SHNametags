@@ -157,7 +157,7 @@ refresh:
     still-placeholders: {}
 
 # Pseudo simple, pour un joueur qui a réduit ses effets visuels (/shnametags simple on <joueur>) : texte fixe, une ligne ou deux,
-# rien derrière un mur. Dans une foule, les textes au-dessus des têtes sont ce qui ralentit le plus un petit ordinateur.
+# rien derrière un mur. Moins à dessiner dans une foule.
 simple:
   # Distance (blocs) au-delà de laquelle il ne voit plus de pseudo.
   distance: 24.0

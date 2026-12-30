@@ -54,6 +54,9 @@ final class Viewer {
         boolean shadow;
         float scale;
         float translation;
+        /** Taille donnée à son jeu, en blocs. */
+        float width;
+        float height;
         int render = -1;
 
         void reset() {
