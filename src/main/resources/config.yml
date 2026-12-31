@@ -90,6 +90,9 @@ render:
 visibility:
   # Le joueur voit son propre pseudo (vue à la troisième personne) tant qu'il ne l'a pas changé (showown).
   show-own-default: true
+  # Pareil pour un joueur Bedrock (téléphone, tablette, console). Son jeu montre ce pseudo même en première personne, en
+  # grand, dès qu'il lève la tête : il est donc caché tant que le joueur ne le demande pas dans ses réglages.
+  show-own-bedrock: false
   sneak:
     # Opacité du texte d'un joueur accroupi, de 4 (presque invisible) à 255 (opaque) ; un joueur accroupi n'est jamais
     # vu à travers les murs.

@@ -5,6 +5,7 @@ import com.destroystokyo.paper.event.player.PlayerPostRespawnEvent;
 import com.destroystokyo.paper.event.server.ServerTickEndEvent;
 import org.Cry_Legende.socle.FichierConfig;
 import org.Cry_Legende.socle.FichierYaml;
+import org.Cry_Legende.socle.Bedrock;
 import org.Cry_Legende.socle.Socle;
 import org.Cry_Legende.sHNametags.config.Settings;
 import org.Cry_Legende.sHNametags.tag.Nametag;
@@ -95,13 +96,13 @@ public final class SHNametags extends JavaPlugin implements Listener, TabExecuto
             }
             expansion = new Papi.Expansion(getPluginMeta().getVersion(), p -> {
                 Nametag t = tags.get(p.getUniqueId());
-                return t == null ? tags.settings().showOwnDefault : t.showOwn();
+                return t == null ? ownByDefault(p) : t.showOwn();
             }, this::inCombatZone);
             expansion.register();
         }
         mainTask = getServer().getScheduler().runTaskTimer(this, tags::mainTick, 1L, 1L);
         for (Player p : getServer().getOnlinePlayers()) {
-            tags.join(p, preferences.showOwn(p, settings.showOwnDefault));
+            tags.join(p, preferences.showOwn(p, ownByDefault(p)));
             tags.simple(p.getUniqueId(), preferences.simple(p));
         }
         getLogger().info(settings.groups.size() + " groupe(s), " + getServer().getOnlinePlayers().size() + " joueur(s) en ligne");
@@ -152,7 +153,7 @@ public final class SHNametags extends JavaPlugin implements Listener, TabExecuto
     @EventHandler(priority = EventPriority.LOWEST)
     public void onJoin(PlayerJoinEvent event) {
         Player p = event.getPlayer();
-        tags.join(p, preferences.showOwn(p, tags.settings().showOwnDefault));
+        tags.join(p, preferences.showOwn(p, ownByDefault(p)));
         tags.simple(p.getUniqueId(), preferences.simple(p));
     }
 
@@ -262,6 +263,11 @@ public final class SHNametags extends JavaPlugin implements Listener, TabExecuto
         messages = texts;
         tags.apply(settings);
         messages.send(sender, "reload-done", "groupes", String.valueOf(settings.groups.size()));
+    }
+
+    /** Voit-il son propre pseudo tant qu'il n'a rien choisi ? */
+    private boolean ownByDefault(Player player) {
+        return Bedrock.est(player) ? tags.settings().showOwnBedrock : tags.settings().showOwnDefault;
     }
 
     private void showOwn(CommandSender sender, String[] args) {

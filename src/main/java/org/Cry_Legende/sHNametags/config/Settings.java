@@ -52,6 +52,8 @@ public final class Settings {
     public boolean removeEmptyLines = true;
 
     public boolean showOwnDefault = true;
+    /** Le même choix de départ pour un joueur Bedrock, qui verrait son pseudo au-dessus de lui même en première personne. */
+    public boolean showOwnBedrock = false;
     /** Mondes de combat (noms exacts) pour %shnametags_zone_combat%. */
     public Set<String> combatWorlds = Set.of();
     /** Les régions au PvP autorisé comptent aussi comme zones de combat. */
@@ -116,6 +118,7 @@ public final class Settings {
         s.combatPvpRegions = c.getBoolean("combat.pvp-regions", s.combatPvpRegions);
 
         s.showOwnDefault = c.getBoolean("visibility.show-own-default", s.showOwnDefault);
+        s.showOwnBedrock = c.getBoolean("visibility.show-own-bedrock", s.showOwnBedrock);
         s.sneakOpacity = opacity(c.getInt("visibility.sneak.opacity", 70));
         s.instantPose = c.getBoolean("visibility.sneak.instant-pose", s.instantPose);
         String mode = c.getString("visibility.walls.mode", "DIMMED").trim().toUpperCase(Locale.ROOT);
