@@ -11,6 +11,7 @@ import org.Cry_Legende.sHNametags.text.Format;
 import org.Cry_Legende.sHNametags.text.Line;
 import org.Cry_Legende.sHNametags.text.Wire;
 import org.Cry_Legende.socle.Porteur;
+import org.Cry_Legende.socle.Variables;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
@@ -603,7 +604,11 @@ public final class Nametag {
         lineVersion.put(line, valueVersion);
         StringBuilder b = new StringBuilder();
         for (int i = 0; i < got.length; i++) {
-            b.append(got[i] != null ? got[i] : (String) parts.get(i));
+            if (parts.get(i) instanceof Line.Token t && t.text().equals(got[i])) {
+                Variables.invalide(b, t.text()); // elle est revenue telle qu'elle est écrite : elle n'a pas de valeur
+            } else {
+                b.append(got[i] != null ? got[i] : (String) parts.get(i));
+            }
         }
         String raw = line.hasPhase() ? Line.withPhase(b.toString(), now) : b.toString();
         if (raw.equals(lastRaw.get(line))) {
